@@ -43,6 +43,7 @@ th,td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;te
 th{background:#f6f7f9;position:sticky;top:0;font-weight:700;z-index:1}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.total td{background:#f1f4f8;font-weight:700}
+td.msub{background:#f8fafc;font-weight:700}
 td.imp{font-weight:700}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:12px}
 .kpi{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
@@ -102,11 +103,10 @@ pre.sum{margin:0;white-space:pre-wrap;word-break:keep-all;font:inherit;font-size
       <h2>대분류 › 팀별 정리</h2>
       <div class="filters">
         <label>2단계<select id="lv2"><option value="team">팀</option><option value="ch">채널</option></select></label>
-        <label>내용 기준<select id="lv3"><option value="minor">소분류</option><option value="sku">SKU</option></select></label>
         <button class="sec" id="copyCat">전체 복사</button>
       </div>
       <div class="tbl"><table id="catTbl"></table></div>
-      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 증감내용 = 그 팀 안에서 매출 증감이 큰 소분류 3개. 기여 IMPACT(기여합계) = (팀 비용 ÷ 대분류 매출)의 증감 − (팀 매출 ÷ 대분류 매출)의 증감 × 대분류 기준연도 율 = 율 변화 영향 + 구성비 영향. 팀 IMPACT를 모두 더하면 그 대분류 율 증감(소계)과 같아요. IMPACT 내용 = 그 팀 안 소분류별 IMPACT(같은 방식) 큰 순(최대 3개). 팀 순서: 매출 쪽은 대분류 매출이 늘었으면 증가 큰 순 → 감소 큰 순, 줄었으면 감소 큰 순 → 증가 큰 순. 율 쪽은 대분류 율이 올랐으면 기여 IMPACT + 큰 순 → − 큰 순, 내렸으면 반대 (두 쪽 순서는 따로). 소분류 이름은 괄호 안 이름만 보여줘요 (예: 'A01. 우유 (저지방)' → '저지방').</p>
+      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 대분류 › 소분류 › 팀 순서로 보여줘요. 증감내용 = 대분류 줄은 소분류, 소분류 줄은 팀, 팀 줄은 SKU 중 매출 증감이 큰 3개. 기여 IMPACT(기여합계) = (팀 비용 ÷ 대분류 매출)의 증감 − (팀 매출 ÷ 대분류 매출)의 증감 × 대분류 기준연도 율 = 율 변화 영향 + 구성비 영향. 분모는 모두 그 대분류 매출이라 팀 IMPACT 합 = 소분류 IMPACT, 소분류 IMPACT 합 = 대분류 IMPACT(= 대분류 율 증감). IMPACT 내용 = 한 단계 아래(소분류 / 팀 / SKU) IMPACT 큰 순 3개. 정렬: 매출 쪽은 위 단계(대분류 / 소분류) 매출이 늘었으면 증가 큰 순 → 감소 큰 순, 줄었으면 감소 큰 순 → 증가 큰 순. 율 쪽은 위 단계 율이 올랐으면 기여 IMPACT + 큰 순 → − 큰 순, 내렸으면 반대 (두 쪽 순서는 따로). 소분류 이름은 괄호 안 이름만 보여줘요 (예: 'A01. 우유 (저지방)' → '저지방').</p>
     </div>
 
     <div class="card">
@@ -384,22 +384,21 @@ function summaryText(c, dims, r, nm){
 // ---------- 대분류 › 팀별 정리 ----------
 // 기여 IMPACT = 기여합계 방식 (사용자 기존 표 기준), 분모 = 그 대분류
 function catTable(c, nm){
-  const lv2 = $('lv2').value, lv3 = $('lv3').value, k = c.metric;
-  const kOf = (i, d) => d === 'sku' ? (i.skuName || i.sku) : i[d];
+  const lv2 = $('lv2').value, k = c.metric;
   const T = {A: zero(), B: zero()}, majors = new Map();
   const node = (m, key) => { let o = m.get(key); if (!o){ o = {key, A: zero(), B: zero(), kids: new Map()}; m.set(key, o); } return o; };
+  // 대분류 > 소분류 > 팀(채널) > SKU
   for (const i of st.data.items){
     if ((i.y !== c.yA && i.y !== c.yB) || !inScope(i, c)) continue;
     const side = i.y === c.yB ? 'B' : 'A';
     add(T[side], i.v);
-    const mj = node(majors, i.major), t2 = node(mj.kids, kOf(i, lv2)), t3 = node(t2.kids, kOf(i, lv3));
-    for (const o of [mj, t2, t3]) add(o[side], i.v);
+    const mj = node(majors, i.major), mi = node(mj.kids, i.minor), tm = node(mi.kids, i[lv2]), sk = node(tm.kids, i.skuName || i.sku || '-');
+    for (const o of [mj, mi, tm, sk]) add(o[side], i.v);
   }
-  const SB = T.B[IX.sales];
   const dS = o => o.B[IX.sales] - o.A[IX.sales];
   const dR = o => { const a = rateOf(o.A, k), b = rateOf(o.B, k); return fin(a) && fin(b) ? b - a : null; };
-  // 분모 = 그 대분류의 비교연도 매출 (사용자 요청)
-  // 기여합계 = (팀 비용 ÷ 대분류 매출)의 증감 − 매출 구성비 증감 × 대분류 기준연도 율 → 팀 합 = 대분류 율 증감
+  // 기여 IMPACT (분모 = 그 대분류): (비용 ÷ 대분류 매출)의 증감 − 매출 구성비 증감 × 대분류 기준연도 율
+  // 식이 금액에 비례(선형)라서 팀 합 = 소분류, 소분류 합 = 대분류 율 증감
   const imp = (o, M) => {
     const SA = M.A[IX.sales], SB = M.B[IX.sales], RA = rateOf(M.A, k) || 0;
     const cA = SA ? o.A[IX[k]] / SA : 0, cB = SB ? o.B[IX[k]] / SB : 0, sA = SA ? o.A[IX.sales] / SA : 0, sB = SB ? o.B[IX.sales] / SB : 0;
@@ -408,44 +407,46 @@ function catTable(c, nm){
   const m0 = v => { const n = Math.round(v / 1e6); return (n > 0 ? '+' : '') + (n === 0 ? 0 : n).toLocaleString('ko-KR'); };
   // 소분류 이름: 'A01. 대분류명 (세부)' → '세부' (대분류 이름은 왼쪽에 있으니 괄호 안만)
   const inner = s => { const m = text(s).match(/\(([^()]+)\)\s*$/); return m ? m[1] : shortName(s); };
-  // 정렬: 대분류가 증가했으면 증가 큰 순 → 감소 큰 순, 감소했으면 감소 큰 순 → 증가 큰 순
+  // 정렬: 위 단계가 증가했으면 증가 큰 순 → 감소 큰 순, 감소했으면 감소 큰 순 → 증가 큰 순
   const twoWay = (f, up) => (a, b) => { const x = f(a) || 0, y = f(b) || 0, px = up ? x >= 0 : x < 0, py = up ? y >= 0 : y < 0;
     if (px !== py) return px ? -1 : 1; return Math.abs(y) - Math.abs(x); };
-  const salesTxt = kids => { const l = [...kids.values()].filter(x => Math.round(dS(x) / 1e6)).sort((a, b) => Math.abs(dS(b)) - Math.abs(dS(a))).slice(0, 3); return l.length ? '- ' + l.map(x => `${inner(x.key)} ${m0(dS(x))}`).join(', ') : ''; };
-  const impTxt = list => { const l = list.filter(x => Math.abs(x.v) >= 0.00005).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 3); return l.length ? '- ' + l.map(x => `${inner(x.n)} ${fmtPp(x.v)}`).join(', ') : ''; };
-  const minorImps = (t2, D) => [...t2.kids.values()].map(x => ({n: x.key, v: imp(x, D)}));
+  const salesTxt = (kids, nmF) => { const l = [...kids.values()].filter(x => Math.round(dS(x) / 1e6)).sort((a, b) => Math.abs(dS(b)) - Math.abs(dS(a))).slice(0, 3); return l.length ? '- ' + l.map(x => `${nmF(x.key)} ${m0(dS(x))}`).join(', ') : ''; };
+  const impTxt = (kids, M, nmF) => { const l = [...kids.values()].map(x => ({n: x.key, v: imp(x, M)})).filter(x => Math.abs(x.v) >= 0.00005).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 3); return l.length ? '- ' + l.map(x => `${nmF(x.n)} ${fmtPp(x.v)}`).join(', ') : ''; };
+  const same = s => s;
   const lab2 = lv2 === 'team' ? '팀' : '채널';
-  const head2 = ['대분류', lab2, `${c.yA}`, `${c.yB}`, '증감', '증감내용', '', lab2, `${c.yA}`, `${c.yB}`, '증감', '기여 IMPACT', '기여 IMPACT 내용'];
+  const head2 = ['대분류', '소분류', lab2, `${c.yA}`, `${c.yB}`, '증감', '증감내용', '', '소분류', lab2, `${c.yA}`, `${c.yB}`, '증감', '기여 IMPACT', '기여 IMPACT 내용'];
+  const sCells = (o, kids, nmF) => [mil0(o.A[IX.sales]), mil0(o.B[IX.sales]), m0(dS(o)), salesTxt(kids, nmF)];
+  const rCells = (o, M, kids, nmF) => [fmtPct(rateOf(o.A, k)), fmtPct(rateOf(o.B, k)), fmtPp(dR(o), 1), fmtPp(imp(o, M)), impTxt(kids, M, nmF)];
   const blocks = [];
   for (const mj of majors.values()){
-    const kids = [...mj.kids.values()];
-    const D = mj, teamImp = kids.map(t => ({t, v: imp(t, D)}));
-    const subImp = teamImp.reduce((s, x) => s + x.v, 0);
-    // 소계 IMPACT 내용: 대분류 안 소분류별 IMPACT 합
-    const agg = new Map(); for (const t of kids) for (const x of minorImps(t, D)) agg.set(x.n, (agg.get(x.n) || 0) + x.v);
-    const L = kids.slice().sort(twoWay(dS, dS(mj) >= 0)), R = teamImp.slice().sort(twoWay(x => x.v, (dR(mj) || 0) >= 0));
-    const rows = [[mj.key, '소계', mil0(mj.A[IX.sales]), mil0(mj.B[IX.sales]), m0(dS(mj)), salesTxt(new Map(kids.flatMap(t => [...t.kids.values()]).reduce((m, x) => { const o = m.get(x.key) || {key: x.key, A: zero(), B: zero()}; add(o.A, x.A); add(o.B, x.B); m.set(x.key, o); return m; }, new Map()))), '',
-      '소계', fmtPct(rateOf(mj.A, k)), fmtPct(rateOf(mj.B, k)), fmtPp(dR(mj), 1), fmtPp(subImp), impTxt([...agg].map(([n, v]) => ({n, v})))]];
-    for (let j = 0; j < kids.length; j++){
-      const a = L[j], b = R[j].t;
-      rows.push(['', a.key, mil0(a.A[IX.sales]), mil0(a.B[IX.sales]), m0(dS(a)), salesTxt(a.kids), '',
-        b.key, fmtPct(rateOf(b.A, k)), fmtPct(rateOf(b.B, k)), fmtPp(dR(b), 1), fmtPp(R[j].v), impTxt(minorImps(b, D))]);
+    const mins = [...mj.kids.values()];
+    const left = [], right = [];
+    for (const mi of mins.slice().sort(twoWay(dS, dS(mj) >= 0))){
+      left.push({sub: true, c: [inner(mi.key), '소계', ...sCells(mi, mi.kids, same)]});
+      for (const tm of [...mi.kids.values()].sort(twoWay(dS, dS(mi) >= 0))) left.push({c: ['', tm.key, ...sCells(tm, tm.kids, same)]});
     }
-    blocks.push({sub: subImp, rows});
+    for (const mi of mins.slice().sort(twoWay(x => imp(x, mj), (dR(mj) || 0) >= 0))){
+      right.push({sub: true, c: [inner(mi.key), '소계', ...rCells(mi, mj, mi.kids, same)]});
+      for (const tm of [...mi.kids.values()].sort(twoWay(x => imp(x, mj), (dR(mi) || 0) >= 0))) right.push({c: ['', tm.key, ...rCells(tm, mj, tm.kids, same)]});
+    }
+    const rows = [{kind: ['total', 'total'], c: [mj.key, '', '소계', ...sCells(mj, mj.kids, inner), '', '', '소계', ...rCells(mj, mj, mj.kids, inner)]}];
+    for (let j = 0; j < left.length; j++) rows.push({kind: [left[j].sub ? 'sub' : '', right[j].sub ? 'sub' : ''], c: ['', ...left[j].c, '', ...right[j].c]});
+    blocks.push({sub: dR(mj) || 0, rows});
   }
   blocks.sort((a, b) => Math.abs(b.sub) - Math.abs(a.sub));
   return {head2, blocks};
 }
 const mil0 = v => Math.round(v / 1e6).toLocaleString('ko-KR');
+const CAT_NUM = [3, 4, 5, 10, 11, 12, 13];
 function renderCat(c, nm){
   const t = catTable(c, nm), tb = $('catTbl');
   tb.replaceChildren();
-  const h1 = el('tr'), a = el('th', '매출'), b = el('th', nm); a.colSpan = 6; b.colSpan = 6;
+  const h1 = el('tr'), a = el('th', '매출'), b = el('th', nm); a.colSpan = 7; b.colSpan = 7;
   h1.append(a, el('th', ''), b); tb.append(h1);
-  const h2 = el('tr'); t.head2.forEach((h, i) => h2.append(el('th', h, [2, 3, 4, 8, 9, 10, 11].includes(i) ? 'n' : ''))); tb.append(h2);
-  for (const bl of t.blocks) bl.rows.forEach((r, j) => {
-    const tr = el('tr', null, j ? '' : 'total');
-    r.forEach((v, i) => tr.append(el('td', v, [2, 3, 4, 8, 9, 10, 11].includes(i) ? 'n' + (i === 11 ? ' imp' : '') : '')));
+  const h2 = el('tr'); t.head2.forEach((h, i) => h2.append(el('th', h, CAT_NUM.includes(i) ? 'n' : ''))); tb.append(h2);
+  for (const bl of t.blocks) bl.rows.forEach(r => {
+    const tr = el('tr', null, r.kind[0] === 'total' ? 'total' : '');
+    r.c.forEach((v, i) => { const side = i < 7 ? r.kind[0] : i > 7 ? r.kind[1] : ''; tr.append(el('td', v, [CAT_NUM.includes(i) ? 'n' : '', i === 13 ? 'imp' : '', side === 'sub' ? 'msub' : ''].filter(Boolean).join(' '))); });
     tb.append(tr);
   });
   h1.querySelectorAll('th').forEach(th => { th.style.top = '0'; });
@@ -453,7 +454,7 @@ function renderCat(c, nm){
 }
 function catTsv(c, nm){
   const t = catTable(c, nm);
-  return tsv([['매출', '', '', '', '', '', '', nm], t.head2, ...t.blocks.flatMap(b => b.rows)]);
+  return tsv([['매출', '', '', '', '', '', '', '', nm], t.head2, ...t.blocks.flatMap(b => b.rows.map(r => r.c))]);
 }
 // ---------- 저장 ----------
 function idb(){
@@ -523,7 +524,7 @@ drop.addEventListener('drop', e => takeFile(e.dataTransfer.files[0]));
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => e.preventDefault());
 $('clearData').onclick = async () => { if (!confirm('저장된 자료를 지울까요?')) return; await dbClear(); st.data = null; showInfo(); $('loadMsg').replaceChildren(); render(); };
-['yA', 'yB', 'mFrom', 'mTo', 'metric', 'fDiv', 'fTeam', 'fCh', 'fMajor', 'fMinor', 'sort', 'lv2', 'lv3'].forEach(id => { $(id).onchange = () => render(); });
+['yA', 'yB', 'mFrom', 'mTo', 'metric', 'fDiv', 'fTeam', 'fCh', 'fMajor', 'fMinor', 'sort', 'lv2'].forEach(id => { $(id).onchange = () => render(); });
 $('copyCat').onclick = () => { if (st.data) copyText(catTsv(cond(), metricName()), $('copyCat')); };
 $('copySum').onclick = () => copyText($('sumText').textContent, $('copySum'));
 $('copyTbl').onclick = () => {
