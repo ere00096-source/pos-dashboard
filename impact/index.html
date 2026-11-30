@@ -106,7 +106,7 @@ pre.sum{margin:0;white-space:pre-wrap;word-break:keep-all;font:inherit;font-size
         <button class="sec" id="copyCat">전체 복사</button>
       </div>
       <div class="tbl"><table id="catTbl"></table></div>
-      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 증감내용 = 그 팀 안에서 매출 증감이 큰 소분류 3개. 기여 IMPACT = 율 증감 × (그 팀 비교연도 매출 ÷ 그 대분류 비교연도 매출) — 예) 대분류 매출 100만원 중 1만원인 품목의 비용율이 15%p 오르면 15%p × 1/100 = +0.15%p. IMPACT 내용 = 그 팀 안 소분류별 IMPACT 큰 순(최대 3개). 소계 IMPACT = 팀 IMPACT 합. 매출 쪽은 증감 큰 순, 율 쪽은 IMPACT 큰 순(− 먼저)으로 따로 정렬해요.</p>
+      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 증감내용 = 그 팀 안에서 매출 증감이 큰 소분류 3개. 기여 IMPACT(기여합계) = (팀 비용 ÷ 대분류 매출)의 증감 − (팀 매출 ÷ 대분류 매출)의 증감 × 대분류 기준연도 율 = 율 변화 영향 + 구성비 영향. 팀 IMPACT를 모두 더하면 그 대분류 율 증감(소계)과 같아요. IMPACT 내용 = 그 팀 안 소분류별 IMPACT(같은 방식) 큰 순(최대 3개). 매출 쪽은 증감 큰 순, 율 쪽은 IMPACT 큰 순(− 먼저)으로 따로 정렬해요.</p>
     </div>
 
     <div class="card">
@@ -382,7 +382,7 @@ function summaryText(c, dims, r, nm){
   return L.join('\n');
 }
 // ---------- 대분류 › 팀별 정리 ----------
-// 기여 IMPACT = (비교 율 − 기준 율) × 비교연도 매출 ÷ 그 대분류 비교연도 매출
+// 기여 IMPACT = 기여합계 방식 (사용자 기존 표 기준), 분모 = 그 대분류
 function catTable(c, nm){
   const lv2 = $('lv2').value, lv3 = $('lv3').value, k = c.metric;
   const kOf = (i, d) => d === 'sku' ? (i.skuName || i.sku) : i[d];
@@ -399,7 +399,12 @@ function catTable(c, nm){
   const dS = o => o.B[IX.sales] - o.A[IX.sales];
   const dR = o => { const a = rateOf(o.A, k), b = rateOf(o.B, k); return fin(a) && fin(b) ? b - a : null; };
   // 분모 = 그 대분류의 비교연도 매출 (사용자 요청)
-  const imp = (o, D) => { const d = dR(o); return d == null || !D ? 0 : d * o.B[IX.sales] / D; };
+  // 기여합계 = (팀 비용 ÷ 대분류 매출)의 증감 − 매출 구성비 증감 × 대분류 기준연도 율 → 팀 합 = 대분류 율 증감
+  const imp = (o, M) => {
+    const SA = M.A[IX.sales], SB = M.B[IX.sales], RA = rateOf(M.A, k) || 0;
+    const cA = SA ? o.A[IX[k]] / SA : 0, cB = SB ? o.B[IX[k]] / SB : 0, sA = SA ? o.A[IX.sales] / SA : 0, sB = SB ? o.B[IX.sales] / SB : 0;
+    return (cB - cA) - (sB - sA) * RA;
+  };
   const m0 = v => { const n = Math.round(v / 1e6); return (n > 0 ? '+' : '') + (n === 0 ? 0 : n).toLocaleString('ko-KR'); };
   const salesTxt = kids => { const l = [...kids.values()].filter(x => Math.round(dS(x) / 1e6)).sort((a, b) => Math.abs(dS(b)) - Math.abs(dS(a))).slice(0, 3); return l.length ? '- ' + l.map(x => `${shortName(x.key)} ${m0(dS(x))}`).join(', ') : ''; };
   const impTxt = list => { const l = list.filter(x => Math.abs(x.v) >= 0.00005).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 3); return l.length ? '- ' + l.map(x => `${shortName(x.n)} ${fmtPp(x.v)}`).join(', ') : ''; };
@@ -409,7 +414,7 @@ function catTable(c, nm){
   const blocks = [];
   for (const mj of majors.values()){
     const kids = [...mj.kids.values()];
-    const D = mj.B[IX.sales], teamImp = kids.map(t => ({t, v: imp(t, D)}));
+    const D = mj, teamImp = kids.map(t => ({t, v: imp(t, D)}));
     const subImp = teamImp.reduce((s, x) => s + x.v, 0);
     // 소계 IMPACT 내용: 대분류 안 소분류별 IMPACT 합
     const agg = new Map(); for (const t of kids) for (const x of minorImps(t, D)) agg.set(x.n, (agg.get(x.n) || 0) + x.v);
