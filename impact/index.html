@@ -106,7 +106,7 @@ pre.sum{margin:0;white-space:pre-wrap;word-break:keep-all;font:inherit;font-size
         <button class="sec" id="copyCat">전체 복사</button>
       </div>
       <div class="tbl"><table id="catTbl"></table></div>
-      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 대분류 › 소분류 › 부문 › 팀 순서로 보여줘요 (모든 줄에 위 단계 이름을 반복해서 채워요, 소계 줄은 아래 칸이 '소계'). 증감내용 = 대분류 줄은 소분류, 소분류 줄은 부문, 부문 줄은 팀, 팀 줄은 SKU 중 매출 증감이 큰 3개. 기여 IMPACT(기여합계) = (팀 비용 ÷ 대분류 매출)의 증감 − (팀 매출 ÷ 대분류 매출)의 증감 × 대분류 기준연도 율 = 율 변화 영향 + 구성비 영향. 분모는 모두 그 대분류 매출이라 팀 IMPACT 합 = 부문 IMPACT, 부문 합 = 소분류 IMPACT, 소분류 IMPACT 합 = 대분류 IMPACT(= 대분류 율 증감). IMPACT 내용 = 한 단계 아래(소분류 / 부문 / 팀 / SKU) IMPACT 큰 순 3개. 정렬: 매출 쪽은 위 단계(대분류 / 소분류 / 부문) 매출이 늘었으면 증가 큰 순 → 감소 큰 순, 줄었으면 감소 큰 순 → 증가 큰 순. 비용율 쪽은 매출 쪽과 같은 순서라 같은 줄이 같은 소분류 · 부문 · 팀이에요 (엑셀에서 한 번에 필터). 소분류 이름은 괄호 안 이름만 보여줘요 (예: 'A01. 우유 (저지방)' → '저지방').</p>
+      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 대분류 › 소분류 › 부문 › 팀 순서로 보여줘요 (모든 줄에 위 단계 이름을 반복해서 채워요, 소계 줄은 아래 칸이 '소계'). 대분류 소계 바로 아래에 '대분류 › 부문 소계'(소분류 칸 = 소계)와 그 부문의 팀 줄이 있어서, 소분류 = 소계 · 부문 = 유통처럼 필터하면 부문별 대분류 소계를 볼 수 있어요. 증감내용 = 대분류 줄은 소분류, 소분류 줄은 부문, 부문 줄은 팀, 팀 줄은 SKU 중 매출 증감이 큰 3개. 기여 IMPACT(기여합계) = (팀 비용 ÷ 대분류 매출)의 증감 − (팀 매출 ÷ 대분류 매출)의 증감 × 대분류 기준연도 율 = 율 변화 영향 + 구성비 영향. 분모는 모두 그 대분류 매출이라 팀 IMPACT 합 = 부문 IMPACT, 부문 합 = 소분류 IMPACT, 소분류 IMPACT 합 = 대분류 IMPACT(= 대분류 율 증감). IMPACT 내용 = 한 단계 아래(소분류 / 부문 / 팀 / SKU) IMPACT 큰 순 3개. 정렬: 매출 쪽은 위 단계(대분류 / 소분류 / 부문) 매출이 늘었으면 증가 큰 순 → 감소 큰 순, 줄었으면 감소 큰 순 → 증가 큰 순. 비용율 쪽은 매출 쪽과 같은 순서라 같은 줄이 같은 소분류 · 부문 · 팀이에요 (엑셀에서 한 번에 필터). 소분류 이름은 괄호 안 이름만 보여줘요 (예: 'A01. 우유 (저지방)' → '저지방').</p>
     </div>
 
     <div class="card">
@@ -393,7 +393,9 @@ function catTable(c, nm){
     const side = i.y === c.yB ? 'B' : 'A';
     add(T[side], i.v);
     const mj = node(majors, i.major), mi = node(mj.kids, i.minor), dv = node(mi.kids, i.div), tm = node(dv.kids, i[lv2]), sk = node(tm.kids, i.skuName || i.sku || '-');
-    for (const o of [mj, mi, dv, tm, sk]) add(o[side], i.v);
+    // 대분류 > 부문 > 팀 > SKU (소분류 합친 부문 소계용)
+    const dd = node(mj.dk || (mj.dk = new Map()), i.div), dt = node(dd.kids, i[lv2]), ds = node(dt.kids, i.skuName || i.sku || '-');
+    for (const o of [mj, mi, dv, tm, sk, dd, dt, ds]) add(o[side], i.v);
   }
   const dS = o => o.B[IX.sales] - o.A[IX.sales];
   const dR = o => { const a = rateOf(o.A, k), b = rateOf(o.B, k); return fin(a) && fin(b) ? b - a : null; };
@@ -432,6 +434,11 @@ function catTable(c, nm){
     };
     for (const mi of mins.slice().sort(sSort(mj))) walk(mi, []);
     const rows = [{kind: ['total', 'total'], c: [mj.key, '소계', '소계', '소계', ...sCells(mj, mj.kids, inner), '', '소계', '소계', '소계', ...rCells(mj, mj, mj.kids, inner)]}];
+    // 대분류 › 부문 소계 (소분류 합침) → 그 부문의 팀: 소분류 칸 = '소계'
+    for (const dd of [...mj.dk.values()].sort(sSort(mj))){
+      rows.push({kind: ['sub', 'sub'], c: [mj.key, '소계', dd.key, '소계', ...sCells(dd, dd.kids, same), '', '소계', dd.key, '소계', ...rCells(dd, mj, dd.kids, same)]});
+      for (const dt of [...dd.kids.values()].sort(sSort(dd))) rows.push({kind: ['', ''], c: [mj.key, '소계', dd.key, dt.key, ...sCells(dt, dt.kids, same), '', '소계', dd.key, dt.key, ...rCells(dt, mj, dt.kids, same)]});
+    }
     for (const x of out) rows.push({kind: x.sub ? ['sub', 'sub'] : ['', ''], c: x.c});
     blocks.push({sub: dR(mj) || 0, rows});
   }
