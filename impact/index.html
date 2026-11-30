@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>비용율 임팩트</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2433;--sub:#667085;--line:#e2e5ea;--pri:#1f5fbf;--pri-soft:#e8f0fb;--err:#b42318;--err-soft:#fdecea;--warn:#93600a;--warn-soft:#fdf3dc;--ok:#18794e;--ok-soft:#e3f5ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:0 24px;display:flex;align-items:center;gap:16px;height:56px}
+header h1{font-size:17px;margin:0}
+header a{color:var(--sub);font-size:13px;text-decoration:none;margin-left:auto}
+main{max-width:1400px;margin:0 auto;padding:20px 24px 60px}
+.notice{color:var(--sub);font-size:13px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-bottom:16px;min-width:0}
+.card h2{font-size:15px;margin:0 0 12px}
+.need{color:var(--sub);font-size:13px;margin:0 0 14px}
+.inputs{display:grid;grid-template-columns:3fr 2fr;gap:14px}
+.zone{border:2px dashed #c3c9d3;border-radius:8px;padding:20px 16px;text-align:center;color:var(--sub);cursor:pointer;min-height:96px;display:flex;flex-direction:column;justify-content:center;outline:0}
+.zone:focus,.zone.over{border-color:var(--pri);background:var(--pri-soft);color:var(--pri)}
+.zone b{color:var(--ink);font-size:15px}
+.zone:focus b,.zone.over b{color:var(--pri)}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 14px;font:inherit;cursor:pointer}
+.msg{border-radius:6px;padding:10px 12px;margin:10px 0 0;font-size:13px}
+.msg.err{background:var(--err-soft);color:var(--err)}
+.msg.warn{background:var(--warn-soft);color:var(--warn)}
+.msg.ok{background:var(--ok-soft);color:var(--ok)}
+.msg ul{margin:4px 0 0;padding-left:18px}
+.hide{display:none!important}
+.sub{color:var(--sub);font-size:13px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
+.filters label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--sub)}
+.filters select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;color:var(--ink);background:#fff;min-width:110px}
+.dims{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.dims label{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:6px;padding:5px 9px;cursor:pointer;background:#fafbfc}
+.dims label.on{border-color:var(--pri);background:var(--pri-soft);color:var(--pri)}
+.dims input{margin:0}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:6px;max-height:720px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+th{background:#f6f7f9;position:sticky;top:0;font-weight:700;z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.total td{background:#f1f4f8;font-weight:700}
+td.imp{font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:12px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.kpi span{display:block;color:var(--sub);font-size:12px}
+.kpi b{font-size:18px;font-variant-numeric:tabular-nums}
+.kpi em{display:block;font-style:normal;font-size:12px;color:var(--sub)}
+pre.sum{margin:0;white-space:pre-wrap;word-break:keep-all;font:inherit;font-size:13px;line-height:1.6;border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:#f8fafc}
+@media(max-width:900px){.inputs{grid-template-columns:1fr}main{padding:16px 16px 48px}header{padding:0 16px}}
+</style>
+</head>
+<body>
+<header><h1>비용율 임팩트</h1><a href="../">← POS 데이터 관리</a></header>
+<main>
+  <p class="notice">자료는 지금 쓰는 브라우저 안에만 저장되고 어디로도 전송되지 않아요.</p>
+
+  <div class="card">
+    <h2>자료 넣기</h2>
+    <p class="need">연도 · 월 · 부문 · 팀 · 채널 · SKU · SKU명 · 대분류 · 소분류 · 총매출 · DC · 장려금 · 판관비 · 비용계 · 변동원가 · 공헌이익 열이 있는 RAW예요 (두 해 자료를 한 번에). 다시 넣으면 통째로 바뀌어요.</p>
+    <div class="inputs">
+      <div class="zone" id="paste" tabindex="0"><b>여기를 클릭하고 Ctrl+V</b><span>엑셀에서 제목 행까지 복사해 붙여넣기</span></div>
+      <div class="zone" id="drop"><b>엑셀 파일 끌어다 놓기</b><span>또는 클릭해서 선택 (xlsx, xls, csv)</span></div>
+    </div>
+    <input type="file" id="file" class="hide" accept=".xlsx,.xlsm,.xls,.csv,.txt,.tsv">
+    <p id="busy" class="sub hide" style="margin-top:12px">읽는 중이에요...</p>
+    <div id="loadMsg"></div>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="sub" id="dataInfo">아직 자료가 없어요.</span><button class="sec hide" id="clearData">자료 지우기</button></div>
+  </div>
+
+  <div id="board" class="hide">
+    <div class="card">
+      <h2>비교 조건</h2>
+      <div class="filters">
+        <label>기준연도<select id="yA"></select></label>
+        <label>비교연도<select id="yB"></select></label>
+        <label>시작월<select id="mFrom"></select></label>
+        <label>종료월<select id="mTo"></select></label>
+        <label>지표<select id="metric"></select></label>
+      </div>
+      <div class="filters">
+        <label>부문<select id="fDiv"></select></label>
+        <label>팀<select id="fTeam"></select></label>
+        <label>채널<select id="fCh"></select></label>
+        <label>대분류<select id="fMajor"></select></label>
+        <label>소분류<select id="fMinor"></select></label>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <p class="sub" style="margin:0">필터로 고른 범위의 전체 율이 기준이에요. 같은 월끼리 비교해요 (예: 1~10월 vs 1~10월).</p>
+    </div>
+
+    <div class="card">
+      <h2>요약</h2>
+      <div class="filters"><button class="sec" id="copySum">복사</button></div>
+      <pre class="sum" id="sumText"></pre>
+    </div>
+
+    <div class="card">
+      <h2>대분류 › 팀별 정리</h2>
+      <div class="filters">
+        <label>2단계<select id="lv2"><option value="team">팀</option><option value="ch">채널</option></select></label>
+        <label>내용 기준<select id="lv3"><option value="minor">소분류</option><option value="sku">SKU</option></select></label>
+        <button class="sec" id="copyCat">전체 복사</button>
+      </div>
+      <div class="tbl"><table id="catTbl"></table></div>
+      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 증감내용 = 그 팀 안에서 매출 증감이 큰 소분류 3개. 기여 IMPACT = 율 증감 × (그 팀 비교연도 매출 ÷ 그 대분류 비교연도 매출) — 예) 대분류 매출 100만원 중 1만원인 품목의 비용율이 15%p 오르면 15%p × 1/100 = +0.15%p. IMPACT 내용 = 그 팀 안 소분류별 IMPACT 큰 순(최대 3개). 소계 IMPACT = 팀 IMPACT 합. 매출 쪽은 증감 큰 순, 율 쪽은 IMPACT 큰 순(− 먼저)으로 따로 정렬해요.</p>
+    </div>
+
+    <div class="card">
+      <h2>상세 임팩트 (믹스 포함)</h2>
+      <div class="filters">
+        <div class="dims" id="dims"></div>
+        <label>정렬<select id="sort"><option value="abs">영향 큰 순 (절대값)</option><option value="up">+ 영향 큰 순</option><option value="down">− 영향 큰 순</option></select></label>
+        <button class="sec" id="copyTbl">전체 복사</button>
+      </div>
+      <div class="tbl"><table id="tbl"></table></div>
+      <p class="sub" id="tblNote" style="margin:8px 0 0"></p>
+      <p class="sub" style="margin:8px 0 0">묶는 기준을 체크한 조합(예: 팀 · 채널 · 대분류 · 소분류)마다 계산해요. 매출비중 = 그 묶음 총매출 ÷ 범위 전체 총매출.<br>
+      · 율 변화 영향 = 비교연도 매출비중 × (비교연도 율 − 기준연도 율)<br>
+      · 믹스 영향 = (비교연도 매출비중 − 기준연도 매출비중) × (그 묶음 기준연도 율 − 전체 기준연도 율) — 율이 높은 곳의 비중이 커지면 +<br>
+      · 전체 영향 = 율 변화 + 믹스. 모든 줄의 전체 영향을 더하면 전체 율 gap과 같아요. 한 해에만 매출이 있는 묶음은 전부 믹스 영향, 매출 없이 비용만 있는 묶음은 전부 율 변화 영향으로 봐요.</p>
+    </div>
+  </div>
+</main>
+<script src="../xlsx.full.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const text = v => v == null ? '' : String(v).replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+const norm = v => text(v).replace(/\s+/g, '').toLowerCase();
+class UserError extends Error {}
+function el(tag, content, cls){ const e = document.createElement(tag); if (content != null) e.textContent = content; if (cls) e.className = cls; return e; }
+const fin = v => v != null && isFinite(v);
+const fmtAmt = v => fin(v) ? Math.round(v).toLocaleString('ko-KR') : '–';
+const fmtSAmt = v => fin(v) ? (v > 0 ? '+' : '') + Math.round(v).toLocaleString('ko-KR') : '–';
+const fmtPct = v => fin(v) ? (v * 100).toFixed(1) + '%' : '–';
+const fmtPp = (v, d = 2) => { if (!fin(v)) return '–'; const s = (v * 100).toFixed(d); return /^-?0\.0+$/.test(s) ? (0).toFixed(d) + '%p' : (v > 0 ? '+' : '') + s + '%p'; };
+const mil = v => fin(v) ? (Math.round(v / 1e5) / 10).toLocaleString('ko-KR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : '–';
+const smil = v => fin(v) ? (v > 0 ? '+' : '') + mil(v) : '–';
+const ko = (a, b) => a.localeCompare(b, 'ko', {numeric: true});
+const shortName = s => text(s).replace(/^[A-Za-z]{1,3}\d*\.\s*/, '') || text(s);
+
+// ---------- 입력 읽기 ----------
+function parseDelimited(raw, delimiter){
+  const rows = []; let row = [], cell = '', quoted = false, started = false;
+  for (let i = 0; i < raw.length; i++){
+    const ch = raw[i];
+    if (quoted){ if (ch === '"'){ if (raw[i + 1] === '"'){ cell += '"'; i++; } else quoted = false; } else cell += ch; continue; }
+    if (ch === '"' && cell === ''){ quoted = true; started = true; }
+    else if (ch === delimiter){ row.push(cell); cell = ''; started = true; }
+    else if (ch === '\n' || ch === '\r'){ if (ch === '\r' && raw[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; started = false; }
+    else { cell += ch; started = true; }
+  }
+  if (started || cell){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function decodeBytes(buf){
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(buf).replace(/^﻿/, ''); }
+  catch { return new TextDecoder('euc-kr').decode(buf); }
+}
+const DRM_HINT = '파일을 열지 못했어요. 암호나 보안(DRM)이 걸린 파일일 수 있어요. 엑셀에서 열어 복사한 뒤 붙여넣기로 넣어 주세요.';
+async function fileSheets(file){
+  const lower = file.name.toLowerCase(), buf = await file.arrayBuffer();
+  if (/\.(csv|txt|tsv)$/.test(lower)){
+    const raw = decodeBytes(buf);
+    return [{name: file.name, rows: parseDelimited(raw, raw.split('\n', 1)[0].includes('\t') ? '\t' : ',')}];
+  }
+  if (!/\.(xlsx|xlsm|xls)$/.test(lower)) throw new UserError('xlsx, xls, csv 파일만 넣을 수 있어요.');
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (/\.(xlsx|xlsm)$/.test(lower) && !(head[0] === 0x50 && head[1] === 0x4b)) throw new UserError(DRM_HINT);
+  let wb;
+  try { wb = XLSX.read(new Uint8Array(buf), {type: 'array', dense: true}); } catch { throw new UserError(DRM_HINT); }
+  return wb.SheetNames.filter(n => wb.Sheets[n] && wb.Sheets[n]['!ref']).map(n => ({name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: null, blankrows: false})}));
+}
+
+// ---------- 양식 해석 ----------
+const MEAS = ['sales', 'dc', 'inc', 'sga', 'cost', 'cogs', 'cm'];
+const LABEL = {sales: '총매출', dc: 'DC', inc: '장려금', sga: '판관비', cost: '비용계', cogs: '변동원가', cm: '공헌이익'};
+const DIMS = [['div', '부문'], ['team', '팀'], ['ch', '채널'], ['major', '대분류'], ['minor', '소분류'], ['sku', 'SKU']];
+const HEAD = [
+  [/^(연도|년도|년|year)$/, 'year'], [/^월$/, 'month'], [/^(부문|경로구분)$/, 'div'], [/^(팀|팀구분)$/, 'team'], [/^(채널|경로세부1)$/, 'ch'],
+  [/^(sku|sku코드|제품코드|품목코드|상품코드|자재코드)$/, 'sku'], [/^(sku명|제품명|품목명|상품명|자재명)$/, 'skuName'],
+  [/^(대분류|대카테고리)$/, 'major'], [/^(소분류|소카테고리)$/, 'minor'], [/^총매출/, 'sales'], [/^dc/, 'dc'], [/^장려금/, 'inc'], [/^판관비/, 'sga'],
+  [/^(비용계|비용)/, 'cost'], [/^변동원가/, 'cogs'], [/^공헌이익$/, 'cm']];
+function headerMap(row){
+  const m = {};
+  (row || []).forEach((v, i) => { const n = norm(v); if (!n) return; const h = HEAD.find(([re]) => re.test(n)); if (h && m[h[1]] == null) m[h[1]] = i; });
+  return m;
+}
+function numVal(v){
+  if (typeof v === 'number') return v;
+  let s = text(v).replace(/[,₩\s원]/g, '');
+  if (s === '' || s === '-') return null;
+  if (/^\(.*\)$/.test(s)) s = '-' + s.slice(1, -1);
+  const n = Number(s);
+  return isFinite(n) ? n : NaN;
+}
+function yearLabel(v){
+  const s = text(v), m = s.match(/(\d{2,4})/);
+  if (!m) return null;
+  const n = Number(m[1]) % 100;
+  return String(n).padStart(2, '0') + '년';
+}
+function monthNum(v){ const m = text(v).match(/(\d{1,2})/); const n = m ? Number(m[1]) : 0; return n >= 1 && n <= 12 ? n : 0; }
+function parseRaw(sheets){
+  const warnings = [], items = new Map();
+  let found = false, rowsRead = 0, badNum = 0, noYear = 0, noMonth = 0;
+  for (const sh of sheets){
+    const rows = sh.rows; let hi = -1, map = null;
+    for (let i = 0; i < Math.min(rows.length, 40); i++){
+      const m = headerMap(rows[i]);
+      if (m.year != null && m.sales != null){ hi = i; map = m; break; }
+    }
+    if (hi < 0) continue;
+    found = true;
+    const missing = MEAS.filter(k => map[k] == null);
+    if (missing.length) warnings.push(`${sh.name}: ${missing.map(k => LABEL[k]).join(', ')} 열이 없어서 0으로 봤어요.`);
+    if (map.month == null) warnings.push(`${sh.name}: 월 열이 없어서 모든 행을 같은 달로 봤어요.`);
+    for (let i = hi + 1; i < rows.length; i++){
+      const r = rows[i];
+      if (!r || r.every(v => text(v) === '')) continue;
+      const y = yearLabel(r[map.year]);
+      if (!y){ if (!/합계|총계/.test(r.map(text).join(''))) noYear++; continue; }
+      const mo = map.month == null ? 1 : monthNum(r[map.month]);
+      if (!mo){ noMonth++; continue; }
+      const g = k => map[k] == null ? '' : text(r[map[k]]);
+      const it = {y, mo, div: g('div') || '-', team: g('team') || '-', ch: g('ch') || '(채널 없음)', major: g('major') || '(대분류 없음)', minor: g('minor') || '(소분류 없음)', sku: g('sku'), skuName: g('skuName')};
+      const key = [y, mo, it.div, it.team, it.ch, it.major, it.minor, it.sku, it.skuName].join('\u0001');
+      let cur = items.get(key);
+      if (!cur){ cur = {...it, v: MEAS.map(() => 0)}; items.set(key, cur); }
+      MEAS.forEach((k, j) => {
+        if (map[k] == null) return;
+        const v = numVal(r[map[k]]);
+        if (v == null) return;
+        if (isNaN(v)){ badNum++; return; }
+        cur.v[j] += v;
+      });
+      rowsRead++;
+    }
+  }
+  if (!found) throw new UserError('양식을 찾지 못했어요. 연도 · 총매출 열이 있는 제목 행까지 함께 넣어 주세요.');
+  if (!rowsRead) throw new UserError('읽을 수 있는 행이 없어요.');
+  if (noYear) warnings.push(`연도를 읽지 못해 뺀 행 ${noYear.toLocaleString()}개`);
+  if (noMonth) warnings.push(`월을 읽지 못해 뺀 행 ${noMonth.toLocaleString()}개`);
+  if (badNum) warnings.push(`숫자로 읽지 못한 칸 ${badNum.toLocaleString()}개는 0으로 봤어요.`);
+  return {items: [...items.values()], rowsRead, warnings};
+}
+
+// ---------- 계산 ----------
+const METRICS = [['cost', '비용율', 'cost'], ['dc', 'DC율', 'dc'], ['inc', '장려금율', 'inc'], ['sga', '판관비율', 'sga'], ['cogs', '원가율', 'cogs'], ['cm', '공헌이익율', 'cm']];
+const IX = Object.fromEntries(MEAS.map((k, i) => [k, i]));
+const st = {data: null, dims: ['team', 'ch', 'major', 'minor'], lastCopy: ''};
+const years = () => [...new Set(st.data.items.map(i => i.y))].sort();
+const zero = () => MEAS.map(() => 0);
+const add = (a, b) => { for (let i = 0; i < a.length; i++) a[i] += b[i]; };
+function cond(){
+  return {yA: $('yA').value, yB: $('yB').value, m1: +$('mFrom').value, m2: +$('mTo').value, metric: $('metric').value,
+    f: {div: $('fDiv').value, team: $('fTeam').value, ch: $('fCh').value, major: $('fMajor').value, minor: $('fMinor').value}};
+}
+function inScope(i, c, skip){
+  if (i.mo < c.m1 || i.mo > c.m2) return false;
+  for (const [k] of DIMS) if (k !== 'sku' && k !== skip && c.f[k] && i[k] !== c.f[k]) return false;
+  return true;
+}
+const rateOf = (v, k) => v[IX.sales] ? v[IX[k]] / v[IX.sales] : null;
+// 묶음별 임팩트 (모든 묶음의 total 합 = 전체 율 gap)
+function impact(c, dims){
+  const A = zero(), B = zero(), groups = new Map();
+  for (const i of st.data.items){
+    if ((i.y !== c.yA && i.y !== c.yB) || !inScope(i, c)) continue;
+    const isB = i.y === c.yB;
+    add(isB ? B : A, i.v);
+    const key = dims.map(d => d === 'sku' ? (i.sku || i.skuName) : i[d]).join('\u0001');
+    let g = groups.get(key);
+    if (!g){ g = {key, lab: dims.map(d => d === 'sku' ? [i.sku, i.skuName].filter(Boolean).join(' ') : i[d]), A: zero(), B: zero()}; groups.set(key, g); }
+    add(isB ? g.B : g.A, i.v);
+  }
+  const k = c.metric, SA = A[IX.sales], SB = B[IX.sales], RA = rateOf(A, k), RB = rateOf(B, k);
+  const rows = [...groups.values()].map(g => {
+    const sA = SA ? g.A[IX.sales] / SA : 0, sB = SB ? g.B[IX.sales] / SB : 0, rA = rateOf(g.A, k), rB = rateOf(g.B, k);
+    const cA = SA ? g.A[IX[k]] / SA : 0, cB = SB ? g.B[IX[k]] / SB : 0;
+    const total = (cB - cA) - (sB - sA) * (RA || 0);
+    let rEff, mEff;
+    if (g.A[IX.sales] && g.B[IX.sales]){ rEff = sB * (rB - rA); mEff = (sB - sA) * (rA - (RA || 0)); }
+    else if (g.A[IX.sales] || g.B[IX.sales]){ rEff = 0; mEff = total; }
+    else { rEff = total; mEff = 0; }
+    return {...g, sA, sB, rA, rB, rEff, mEff, total};
+  });
+  return {A, B, RA, RB, gap: fin(RA) && fin(RB) ? RB - RA : null, rows};
+}
+
+// ---------- 화면 ----------
+function fillSel(sel, opts, keep, allLab){
+  const cur = keep ? sel.value : null;
+  sel.replaceChildren(...(allLab ? [['', allLab]] : []).concat(opts).map(([v, l]) => { const o = el('option', l); o.value = v; return o; }));
+  if (cur != null && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+function setupControls(){
+  const ys = years();
+  fillSel($('yA'), ys.map(y => [y, y]), true); fillSel($('yB'), ys.map(y => [y, y]), true);
+  if (!ys.includes($('yB').value) || $('yA').value === $('yB').value){ $('yB').value = ys[ys.length - 1]; $('yA').value = ys[Math.max(0, ys.length - 2)]; }
+  const ms = Array.from({length: 12}, (_, i) => [String(i + 1), (i + 1) + '월']);
+  const had = $('mFrom').options.length;
+  fillSel($('mFrom'), ms, true); fillSel($('mTo'), ms, true);
+  if (!had){
+    // 기본: 비교연도에 있는 월 범위
+    const mb = st.data.items.filter(i => i.y === $('yB').value).map(i => i.mo);
+    $('mFrom').value = String(Math.min(...mb)); $('mTo').value = String(Math.max(...mb));
+  }
+  if (!$('metric').options.length) fillSel($('metric'), METRICS.map(([k, l]) => [k, l]));
+  const box = $('dims'); box.replaceChildren(el('span', '묶는 기준', 'sub'));
+  for (const [k, l] of DIMS){
+    const lab = el('label', null, st.dims.includes(k) ? 'on' : ''), cb = el('input');
+    cb.type = 'checkbox'; cb.checked = st.dims.includes(k);
+    cb.onchange = () => { st.dims = DIMS.map(d => d[0]).filter(d => d === k ? cb.checked : st.dims.includes(d)); render(); };
+    lab.append(cb, document.createTextNode(l)); box.append(lab);
+  }
+}
+function refreshFilters(){
+  const c = cond();
+  for (const [k, id] of [['div', 'fDiv'], ['team', 'fTeam'], ['ch', 'fCh'], ['major', 'fMajor'], ['minor', 'fMinor']]){
+    const vals = [...new Set(st.data.items.filter(i => (i.y === c.yA || i.y === c.yB) && inScope(i, c, k)).map(i => i[k]))].sort(ko);
+    fillSel($(id), vals.map(v => [v, v]), true, '전체');
+  }
+}
+const metricName = () => METRICS.find(m => m[0] === $('metric').value)[1];
+function kpi(lab, val, sub){ const d = el('div', null, 'kpi'); d.append(el('span', lab), el('b', val), el('em', sub)); return d; }
+function render(){
+  $('board').classList.toggle('hide', !st.data);
+  if (!st.data) return;
+  setupControls(); refreshFilters();
+  const c = cond(), dims = st.dims.length ? st.dims : ['ch'], r = impact(c, dims), nm = metricName();
+  if (c.yA === c.yB){ $('kpis').replaceChildren(el('p', '기준연도와 비교연도를 다르게 골라 주세요.', 'msg warn')); $('tbl').replaceChildren(); $('sumText').textContent = ''; return; }
+  const sA = r.A[IX.sales], sB = r.B[IX.sales], cmA = rateOf(r.A, 'cm'), cmB = rateOf(r.B, 'cm');
+  $('kpis').replaceChildren(
+    kpi('총매출 (백만)', `${mil(sB)}`, `${c.yA} ${mil(sA)} → ${smil(sB - sA)} (${sA ? fmtPct((sB - sA) / sA) : '–'})`),
+    kpi('공헌이익 (백만)', `${mil(r.B[IX.cm])}`, `${c.yA} ${mil(r.A[IX.cm])} → ${smil(r.B[IX.cm] - r.A[IX.cm])}`),
+    kpi(nm, `${fmtPct(r.RB)}`, `${c.yA} ${fmtPct(r.RA)} → ${fmtPp(r.gap)}`),
+    ...(c.metric === 'cost' ? [['dc', 'DC율'], ['inc', '장려금율'], ['sga', '판관비율']].map(([k, l]) => kpi(l, fmtPct(rateOf(r.B, k)), `${c.yA} ${fmtPct(rateOf(r.A, k))} → ${fmtPp(fin(rateOf(r.B, k)) && fin(rateOf(r.A, k)) ? rateOf(r.B, k) - rateOf(r.A, k) : null)}`)) : []),
+    kpi('공헌이익율', fmtPct(cmB), `${c.yA} ${fmtPct(cmA)} → ${fmtPp(fin(cmA) && fin(cmB) ? cmB - cmA : null)}`));
+  const sorted = sortRows(r.rows);
+  renderTable(c, dims, r, sorted, nm);
+  renderCat(c, nm);
+  $('sumText').textContent = summaryText(c, dims, r, nm);
+}
+function sortRows(rows){
+  const s = $('sort').value;
+  return [...rows].sort(s === 'up' ? (a, b) => b.total - a.total : s === 'down' ? (a, b) => a.total - b.total : (a, b) => Math.abs(b.total) - Math.abs(a.total));
+}
+const LIMIT = 300;
+function tableRows(c, dims, r, sorted, nm){
+  const head = [...dims.map(d => DIMS.find(x => x[0] === d)[1]), `총매출 ${c.yA}(백만)`, `총매출 ${c.yB}(백만)`, '매출 증감(백만)', '매출 증감율', `공헌이익 ${c.yA}(백만)`, `공헌이익 ${c.yB}(백만)`, '공헌이익 증감(백만)',
+    `매출비중 ${c.yA}`, `매출비중 ${c.yB}`, `${nm} ${c.yA}`, `${nm} ${c.yB}`, `${nm} 증감`, '율 변화 영향', '믹스 영향', `전체 ${nm} 영향`];
+  const line = (lab, A, B, x) => [...lab, mil(A[IX.sales]), mil(B[IX.sales]), smil(B[IX.sales] - A[IX.sales]), A[IX.sales] ? fmtPct((B[IX.sales] - A[IX.sales]) / A[IX.sales]) : '–',
+    mil(A[IX.cm]), mil(B[IX.cm]), smil(B[IX.cm] - A[IX.cm]), fmtPct(x.sA), fmtPct(x.sB), fmtPct(x.rA), fmtPct(x.rB), fmtPp(fin(x.rA) && fin(x.rB) ? x.rB - x.rA : null), fmtPp(x.rEff), fmtPp(x.mEff), fmtPp(x.total)];
+  const sumR = r.rows.reduce((s, x) => s + x.rEff, 0), sumM = r.rows.reduce((s, x) => s + x.mEff, 0);
+  const tot = line(dims.map((d, i) => i ? '' : '전체'), r.A, r.B, {sA: 1, sB: 1, rA: r.RA, rB: r.RB, rEff: sumR, mEff: sumM, total: sumR + sumM});
+  return {head, tot, body: sorted.map(x => line(x.lab, x.A, x.B, x))};
+}
+function renderTable(c, dims, r, sorted, nm){
+  const t = tableRows(c, dims, r, sorted, nm), tb = $('tbl'), nd = dims.length;
+  tb.replaceChildren();
+  const hr = el('tr'); t.head.forEach((h, i) => hr.append(el('th', h, i >= nd ? 'n' : ''))); tb.append(hr);
+  const addRow = (cells, cls) => { const tr = el('tr', null, cls || ''); cells.forEach((v, i) => tr.append(el('td', v, i >= nd ? 'n' + (i === cells.length - 1 ? ' imp' : '') : ''))); tb.append(tr); };
+  addRow(t.tot, 'total');
+  t.body.slice(0, LIMIT).forEach(x => addRow(x));
+  $('tblNote').textContent = `${t.body.length.toLocaleString()}줄` + (t.body.length > LIMIT ? ` 중 영향 순 ${LIMIT}줄만 보여요 (전체 복사에는 모두 들어가요).` : '') + ` 전체 줄의 영향 합 ${fmtPp(r.rows.reduce((s, x) => s + x.total, 0))} = 전체 ${nm} 증감 ${fmtPp(r.gap)}`;
+}
+function summaryText(c, dims, r, nm){
+  const lab = x => x.lab.map(shortName).join(' > ');
+  const L = [`■ ${nm} ${c.yA} ${fmtPct(r.RA)} → ${c.yB} ${fmtPct(r.RB)} (${fmtPp(r.gap)}) · ${c.m1}~${c.m2}월`];
+  if (c.metric === 'cost') L.push(' - ' + [['dc', 'DC율'], ['inc', '장려금율'], ['sga', '판관비율']].map(([k, l]) => `${l} ${fmtPp(rateOf(r.B, k) - rateOf(r.A, k))}`).join(', '));
+  const rr = r.rows.reduce((s, x) => s + x.rEff, 0), mm = r.rows.reduce((s, x) => s + x.mEff, 0);
+  L.push(` - 율 변화 영향 ${fmtPp(rr)}, 믹스 영향 ${fmtPp(mm)}`);
+  const ups = r.rows.filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 5), downs = r.rows.filter(x => x.total < 0).sort((a, b) => a.total - b.total).slice(0, 5);
+  const one = x => `   · ${lab(x)} ${fmtPp(x.total)} (율 ${fmtPp(x.rEff)}: ${fmtPct(x.rA)}→${fmtPct(x.rB)}, 믹스 ${fmtPp(x.mEff)}: 비중 ${fmtPct(x.sA)}→${fmtPct(x.sB)})`;
+  L.push(` - ${nm}을 올린 곳 (+ 영향 큰 순)` + (ups.length ? '' : ': 없음')); ups.forEach(x => L.push(one(x)));
+  L.push(` - ${nm}을 내린 곳 (− 영향 큰 순)` + (downs.length ? '' : ': 없음')); downs.forEach(x => L.push(one(x)));
+  return L.join('\n');
+}
+// ---------- 대분류 › 팀별 정리 ----------
+// 기여 IMPACT = (비교 율 − 기준 율) × 비교연도 매출 ÷ 그 대분류 비교연도 매출
+function catTable(c, nm){
+  const lv2 = $('lv2').value, lv3 = $('lv3').value, k = c.metric;
+  const kOf = (i, d) => d === 'sku' ? (i.skuName || i.sku) : i[d];
+  const T = {A: zero(), B: zero()}, majors = new Map();
+  const node = (m, key) => { let o = m.get(key); if (!o){ o = {key, A: zero(), B: zero(), kids: new Map()}; m.set(key, o); } return o; };
+  for (const i of st.data.items){
+    if ((i.y !== c.yA && i.y !== c.yB) || !inScope(i, c)) continue;
+    const side = i.y === c.yB ? 'B' : 'A';
+    add(T[side], i.v);
+    const mj = node(majors, i.major), t2 = node(mj.kids, kOf(i, lv2)), t3 = node(t2.kids, kOf(i, lv3));
+    for (const o of [mj, t2, t3]) add(o[side], i.v);
+  }
+  const SB = T.B[IX.sales];
+  const dS = o => o.B[IX.sales] - o.A[IX.sales];
+  const dR = o => { const a = rateOf(o.A, k), b = rateOf(o.B, k); return fin(a) && fin(b) ? b - a : null; };
+  // 분모 = 그 대분류의 비교연도 매출 (사용자 요청)
+  const imp = (o, D) => { const d = dR(o); return d == null || !D ? 0 : d * o.B[IX.sales] / D; };
+  const m0 = v => { const n = Math.round(v / 1e6); return (n > 0 ? '+' : '') + (n === 0 ? 0 : n).toLocaleString('ko-KR'); };
+  const salesTxt = kids => { const l = [...kids.values()].filter(x => Math.round(dS(x) / 1e6)).sort((a, b) => Math.abs(dS(b)) - Math.abs(dS(a))).slice(0, 3); return l.length ? '- ' + l.map(x => `${shortName(x.key)} ${m0(dS(x))}`).join(', ') : ''; };
+  const impTxt = list => { const l = list.filter(x => Math.abs(x.v) >= 0.00005).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 3); return l.length ? '- ' + l.map(x => `${shortName(x.n)} ${fmtPp(x.v)}`).join(', ') : ''; };
+  const minorImps = (t2, D) => [...t2.kids.values()].map(x => ({n: x.key, v: imp(x, D)}));
+  const lab2 = lv2 === 'team' ? '팀' : '채널';
+  const head2 = ['대분류', lab2, `${c.yA}`, `${c.yB}`, '증감', '증감내용', '', lab2, `${c.yA}`, `${c.yB}`, '증감', '기여 IMPACT', '기여 IMPACT 내용'];
+  const blocks = [];
+  for (const mj of majors.values()){
+    const kids = [...mj.kids.values()];
+    const D = mj.B[IX.sales], teamImp = kids.map(t => ({t, v: imp(t, D)}));
+    const subImp = teamImp.reduce((s, x) => s + x.v, 0);
+    // 소계 IMPACT 내용: 대분류 안 소분류별 IMPACT 합
+    const agg = new Map(); for (const t of kids) for (const x of minorImps(t, D)) agg.set(x.n, (agg.get(x.n) || 0) + x.v);
+    const L = kids.slice().sort((a, b) => dS(b) - dS(a)), R = teamImp.slice().sort((a, b) => a.v - b.v);
+    const rows = [[mj.key, '소계', mil0(mj.A[IX.sales]), mil0(mj.B[IX.sales]), m0(dS(mj)), salesTxt(new Map(kids.flatMap(t => [...t.kids.values()]).reduce((m, x) => { const o = m.get(x.key) || {key: x.key, A: zero(), B: zero()}; add(o.A, x.A); add(o.B, x.B); m.set(x.key, o); return m; }, new Map()))), '',
+      '소계', fmtPct(rateOf(mj.A, k)), fmtPct(rateOf(mj.B, k)), fmtPp(dR(mj), 1), fmtPp(subImp), impTxt([...agg].map(([n, v]) => ({n, v})))]];
+    for (let j = 0; j < kids.length; j++){
+      const a = L[j], b = R[j].t;
+      rows.push(['', a.key, mil0(a.A[IX.sales]), mil0(a.B[IX.sales]), m0(dS(a)), salesTxt(a.kids), '',
+        b.key, fmtPct(rateOf(b.A, k)), fmtPct(rateOf(b.B, k)), fmtPp(dR(b), 1), fmtPp(R[j].v), impTxt(minorImps(b, D))]);
+    }
+    blocks.push({sub: subImp, rows});
+  }
+  blocks.sort((a, b) => Math.abs(b.sub) - Math.abs(a.sub));
+  return {head2, blocks};
+}
+const mil0 = v => Math.round(v / 1e6).toLocaleString('ko-KR');
+function renderCat(c, nm){
+  const t = catTable(c, nm), tb = $('catTbl');
+  tb.replaceChildren();
+  const h1 = el('tr'), a = el('th', '매출'), b = el('th', nm); a.colSpan = 6; b.colSpan = 6;
+  h1.append(a, el('th', ''), b); tb.append(h1);
+  const h2 = el('tr'); t.head2.forEach((h, i) => h2.append(el('th', h, [2, 3, 4, 8, 9, 10, 11].includes(i) ? 'n' : ''))); tb.append(h2);
+  for (const bl of t.blocks) bl.rows.forEach((r, j) => {
+    const tr = el('tr', null, j ? '' : 'total');
+    r.forEach((v, i) => tr.append(el('td', v, [2, 3, 4, 8, 9, 10, 11].includes(i) ? 'n' + (i === 11 ? ' imp' : '') : '')));
+    tb.append(tr);
+  });
+  h1.querySelectorAll('th').forEach(th => { th.style.top = '0'; });
+  h2.querySelectorAll('th').forEach(th => { th.style.top = '31px'; });
+}
+function catTsv(c, nm){
+  const t = catTable(c, nm);
+  return tsv([['매출', '', '', '', '', '', '', nm], t.head2, ...t.blocks.flatMap(b => b.rows)]);
+}
+// ---------- 저장 ----------
+function idb(){
+  return new Promise((res, rej) => { const q = indexedDB.open('cost-impact', 1); q.onupgradeneeded = () => q.result.createObjectStore('data'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+}
+async function dbPut(v){ try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('data', 'readwrite'); t.objectStore('data').put(v, 'current'); t.oncomplete = res; t.onerror = () => rej(t.error); }); return true; } catch { return false; } }
+async function dbGet(){ try { const db = await idb(); return await new Promise((res, rej) => { const q = db.transaction('data').objectStore('data').get('current'); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); } catch { return null; } }
+async function dbClear(){ try { const db = await idb(); await new Promise(res => { const t = db.transaction('data', 'readwrite'); t.objectStore('data').delete('current'); t.oncomplete = res; t.onerror = res; }); } catch {} }
+function showInfo(){
+  const d = st.data;
+  $('dataInfo').textContent = d ? `저장된 자료: ${d.name} · ${d.rowsRead.toLocaleString()}행 · ${years().join(', ')} · ${new Date(d.savedAt).toLocaleString('ko-KR')}` : '아직 자료가 없어요.';
+  $('clearData').classList.toggle('hide', !d);
+}
+function showMsgs(warnings, errors, okText){
+  const box = $('loadMsg'); box.replaceChildren();
+  if (okText) box.append(el('p', okText, 'msg ok'));
+  for (const [list, cls, title] of [[errors, 'err', '확인이 필요해요'], [warnings, 'warn', '참고']]){
+    if (!list || !list.length) continue;
+    const m = el('div', title, 'msg ' + cls), ul = el('ul');
+    list.slice(0, 15).forEach(x => ul.append(el('li', x)));
+    m.append(ul); box.append(m);
+  }
+}
+async function load(getSheets, name){
+  $('busy').classList.remove('hide'); $('loadMsg').replaceChildren();
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    const p = parseRaw(await getSheets());
+    st.data = {items: p.items, rowsRead: p.rowsRead, name, savedAt: Date.now()};
+    $('mFrom').replaceChildren(); $('mTo').replaceChildren();
+    const ys = years(), w = [...p.warnings];
+    if (ys.length < 2) w.push(`연도가 ${ys.join(', ')} 하나뿐이에요. 비교하려면 두 해 자료를 함께 넣어 주세요.`);
+    const saved = await dbPut(st.data);
+    showMsgs(w, [], `${p.rowsRead.toLocaleString()}행을 읽었어요.${saved ? '' : ' 이 브라우저에는 저장하지 못해서 새로고침하면 다시 넣어야 해요.'}`);
+    showInfo(); render();
+  } catch (e) {
+    if (!(e instanceof UserError)) console.error(e);
+    showMsgs([], [e instanceof UserError ? e.message : `읽지 못했어요: ${e.message}`]);
+  } finally { $('busy').classList.add('hide'); }
+}
+async function copyText(txt, btn){
+  st.lastCopy = txt;
+  let ok = false;
+  try { await navigator.clipboard.writeText(txt); ok = true; } catch {}
+  if (!ok){ const ta = el('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select(); try { ok = document.execCommand('copy'); } catch {} ta.remove(); }
+  if (btn){ const o = btn.dataset.label || btn.textContent; btn.dataset.label = o; btn.textContent = ok ? '복사했어요 ✓' : '복사하지 못했어요'; setTimeout(() => { btn.textContent = o; }, 1500); }
+  return ok;
+}
+const tsv = rows => rows.map(r => r.map(v => String(v ?? '').replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+
+// ---------- 이벤트 ----------
+$('paste').addEventListener('click', () => $('paste').focus());
+document.addEventListener('paste', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName)) return;
+  const raw = e.clipboardData.getData('text/plain');
+  if (!raw.trim()) return;
+  e.preventDefault();
+  load(async () => [{name: '붙여넣기', rows: parseDelimited(raw, '\t')}], '붙여넣기');
+});
+const drop = $('drop');
+const takeFile = f => { if (f) load(() => fileSheets(f), f.name); };
+drop.onclick = () => $('file').click();
+$('file').onchange = e => { takeFile(e.target.files[0]); e.target.value = ''; };
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => takeFile(e.dataTransfer.files[0]));
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+$('clearData').onclick = async () => { if (!confirm('저장된 자료를 지울까요?')) return; await dbClear(); st.data = null; showInfo(); $('loadMsg').replaceChildren(); render(); };
+['yA', 'yB', 'mFrom', 'mTo', 'metric', 'fDiv', 'fTeam', 'fCh', 'fMajor', 'fMinor', 'sort', 'lv2', 'lv3'].forEach(id => { $(id).onchange = () => render(); });
+$('copyCat').onclick = () => { if (st.data) copyText(catTsv(cond(), metricName()), $('copyCat')); };
+$('copySum').onclick = () => copyText($('sumText').textContent, $('copySum'));
+$('copyTbl').onclick = () => {
+  if (!st.data) return;
+  const c = cond(), dims = st.dims.length ? st.dims : ['ch'], r = impact(c, dims), t = tableRows(c, dims, r, sortRows(r.rows), metricName());
+  copyText(tsv([t.head, t.tot, ...t.body]), $('copyTbl'));
+};
+(async () => { const d = await dbGet(); if (d && Array.isArray(d.items)){ st.data = d; showInfo(); render(); } })();
+</script>
+</body>
+</html>
