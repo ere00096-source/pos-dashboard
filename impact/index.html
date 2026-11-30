@@ -106,7 +106,7 @@ pre.sum{margin:0;white-space:pre-wrap;word-break:keep-all;font:inherit;font-size
         <button class="sec" id="copyCat">전체 복사</button>
       </div>
       <div class="tbl"><table id="catTbl"></table></div>
-      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 대분류 › 소분류 › 부문 › 팀 순서로 보여줘요. 증감내용 = 대분류 줄은 소분류, 소분류 줄은 부문, 부문 줄은 팀, 팀 줄은 SKU 중 매출 증감이 큰 3개. 기여 IMPACT(기여합계) = (팀 비용 ÷ 대분류 매출)의 증감 − (팀 매출 ÷ 대분류 매출)의 증감 × 대분류 기준연도 율 = 율 변화 영향 + 구성비 영향. 분모는 모두 그 대분류 매출이라 팀 IMPACT 합 = 부문 IMPACT, 부문 합 = 소분류 IMPACT, 소분류 IMPACT 합 = 대분류 IMPACT(= 대분류 율 증감). IMPACT 내용 = 한 단계 아래(소분류 / 부문 / 팀 / SKU) IMPACT 큰 순 3개. 정렬: 매출 쪽은 위 단계(대분류 / 소분류 / 부문) 매출이 늘었으면 증가 큰 순 → 감소 큰 순, 줄었으면 감소 큰 순 → 증가 큰 순. 율 쪽은 위 단계 율이 올랐으면 기여 IMPACT + 큰 순 → − 큰 순, 내렸으면 반대 (두 쪽 순서는 따로). 소분류 이름은 괄호 안 이름만 보여줘요 (예: 'A01. 우유 (저지방)' → '저지방').</p>
+      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 대분류 › 소분류 › 부문 › 팀 순서로 보여줘요 (모든 줄에 위 단계 이름을 반복해서 채워요, 소계 줄은 아래 칸이 '소계'). 증감내용 = 대분류 줄은 소분류, 소분류 줄은 부문, 부문 줄은 팀, 팀 줄은 SKU 중 매출 증감이 큰 3개. 기여 IMPACT(기여합계) = (팀 비용 ÷ 대분류 매출)의 증감 − (팀 매출 ÷ 대분류 매출)의 증감 × 대분류 기준연도 율 = 율 변화 영향 + 구성비 영향. 분모는 모두 그 대분류 매출이라 팀 IMPACT 합 = 부문 IMPACT, 부문 합 = 소분류 IMPACT, 소분류 IMPACT 합 = 대분류 IMPACT(= 대분류 율 증감). IMPACT 내용 = 한 단계 아래(소분류 / 부문 / 팀 / SKU) IMPACT 큰 순 3개. 정렬: 매출 쪽은 위 단계(대분류 / 소분류 / 부문) 매출이 늘었으면 증가 큰 순 → 감소 큰 순, 줄었으면 감소 큰 순 → 증가 큰 순. 율 쪽은 위 단계 율이 올랐으면 기여 IMPACT + 큰 순 → − 큰 순, 내렸으면 반대 (두 쪽 순서는 따로). 소분류 이름은 괄호 안 이름만 보여줘요 (예: 'A01. 우유 (저지방)' → '저지방').</p>
     </div>
 
     <div class="card">
@@ -421,17 +421,18 @@ function catTable(c, nm){
   for (const mj of majors.values()){
     const mins = [...mj.kids.values()];
     const left = [], right = [], DEPTH = 3;
-    // 이름 칸 3개 (소분류 · 부문 · 팀): 해당 단계 칸에 이름, 그 다음 칸에 '소계' (맨 아래 팀은 소계 없음)
-    const names = (d, nmv) => Array.from({length: DEPTH}, (_, i) => i === d ? nmv : i === d + 1 && d < DEPTH - 1 ? '소계' : '');
-    const walk = (o, d, out, sortF, cellsF) => {
-      out.push({sub: d < DEPTH - 1, c: [...names(d, d === 0 ? inner(o.key) : o.key), ...cellsF(o)]});
-      if (d < DEPTH - 1) for (const ch of [...o.kids.values()].sort(sortF(o))) walk(ch, d + 1, out, sortF, cellsF);
+    // 이름 칸 3개 (소분류 · 부문 · 팀): 피벗 '모든 항목 레이블 반복'처럼 위 단계 이름을 모든 줄에 채우고, 소계 줄은 아래 칸에 '소계'
+    const names = path => Array.from({length: DEPTH}, (_, i) => i < path.length ? path[i] : '소계');
+    const walk = (o, path, out, sortF, cellsF) => {
+      const p = [...path, path.length === 0 ? inner(o.key) : o.key];
+      out.push({sub: p.length < DEPTH, c: [...names(p), ...cellsF(o)]});
+      if (p.length < DEPTH) for (const ch of [...o.kids.values()].sort(sortF(o))) walk(ch, p, out, sortF, cellsF);
     };
     const sSort = par => twoWay(dS, dS(par) >= 0), rSort = par => twoWay(x => imp(x, mj), (dR(par) || 0) >= 0);
-    for (const mi of mins.slice().sort(sSort(mj))) walk(mi, 0, left, sSort, o => sCells(o, o.kids, same));
-    for (const mi of mins.slice().sort(rSort(mj))) walk(mi, 0, right, rSort, o => rCells(o, mj, o.kids, same));
-    const rows = [{kind: ['total', 'total'], c: [mj.key, '', '', '소계', ...sCells(mj, mj.kids, inner), '', '', '', '소계', ...rCells(mj, mj, mj.kids, inner)]}];
-    for (let j = 0; j < left.length; j++) rows.push({kind: [left[j].sub ? 'sub' : '', right[j].sub ? 'sub' : ''], c: ['', ...left[j].c, '', ...right[j].c]});
+    for (const mi of mins.slice().sort(sSort(mj))) walk(mi, [], left, sSort, o => sCells(o, o.kids, same));
+    for (const mi of mins.slice().sort(rSort(mj))) walk(mi, [], right, rSort, o => rCells(o, mj, o.kids, same));
+    const rows = [{kind: ['total', 'total'], c: [mj.key, '소계', '소계', '소계', ...sCells(mj, mj.kids, inner), '', '소계', '소계', '소계', ...rCells(mj, mj, mj.kids, inner)]}];
+    for (let j = 0; j < left.length; j++) rows.push({kind: [left[j].sub ? 'sub' : '', right[j].sub ? 'sub' : ''], c: [mj.key, ...left[j].c, '', ...right[j].c]});
     blocks.push({sub: dR(mj) || 0, rows});
   }
   blocks.sort((a, b) => Math.abs(b.sub) - Math.abs(a.sub));
