@@ -106,7 +106,7 @@ pre.sum{margin:0;white-space:pre-wrap;word-break:keep-all;font:inherit;font-size
         <button class="sec" id="copyCat">전체 복사</button>
       </div>
       <div class="tbl"><table id="catTbl"></table></div>
-      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 증감내용 = 그 팀 안에서 매출 증감이 큰 소분류 3개. 기여 IMPACT(기여합계) = (팀 비용 ÷ 대분류 매출)의 증감 − (팀 매출 ÷ 대분류 매출)의 증감 × 대분류 기준연도 율 = 율 변화 영향 + 구성비 영향. 팀 IMPACT를 모두 더하면 그 대분류 율 증감(소계)과 같아요. IMPACT 내용 = 그 팀 안 소분류별 IMPACT(같은 방식) 큰 순(최대 3개). 팀 순서: 매출 쪽은 대분류 매출이 늘었으면 증가 큰 순 → 감소 큰 순, 줄었으면 감소 큰 순 → 증가 큰 순. 율 쪽은 대분류 율이 올랐으면 율 증가 큰 순 → 감소 큰 순, 내렸으면 반대 (두 쪽 순서는 따로). 소분류 이름은 괄호 안 이름만 보여줘요 (예: 'A01. 우유 (저지방)' → '저지방').</p>
+      <p class="sub" style="margin:8px 0 0">금액 = 백만원. 증감내용 = 그 팀 안에서 매출 증감이 큰 소분류 3개. 기여 IMPACT(기여합계) = (팀 비용 ÷ 대분류 매출)의 증감 − (팀 매출 ÷ 대분류 매출)의 증감 × 대분류 기준연도 율 = 율 변화 영향 + 구성비 영향. 팀 IMPACT를 모두 더하면 그 대분류 율 증감(소계)과 같아요. IMPACT 내용 = 그 팀 안 소분류별 IMPACT(같은 방식) 큰 순(최대 3개). 팀 순서: 매출 쪽은 대분류 매출이 늘었으면 증가 큰 순 → 감소 큰 순, 줄었으면 감소 큰 순 → 증가 큰 순. 율 쪽은 대분류 율이 올랐으면 기여 IMPACT + 큰 순 → − 큰 순, 내렸으면 반대 (두 쪽 순서는 따로). 소분류 이름은 괄호 안 이름만 보여줘요 (예: 'A01. 우유 (저지방)' → '저지방').</p>
     </div>
 
     <div class="card">
@@ -423,7 +423,7 @@ function catTable(c, nm){
     const subImp = teamImp.reduce((s, x) => s + x.v, 0);
     // 소계 IMPACT 내용: 대분류 안 소분류별 IMPACT 합
     const agg = new Map(); for (const t of kids) for (const x of minorImps(t, D)) agg.set(x.n, (agg.get(x.n) || 0) + x.v);
-    const L = kids.slice().sort(twoWay(dS, dS(mj) >= 0)), R = teamImp.slice().sort(twoWay(x => dR(x.t), (dR(mj) || 0) >= 0));
+    const L = kids.slice().sort(twoWay(dS, dS(mj) >= 0)), R = teamImp.slice().sort(twoWay(x => x.v, (dR(mj) || 0) >= 0));
     const rows = [[mj.key, '소계', mil0(mj.A[IX.sales]), mil0(mj.B[IX.sales]), m0(dS(mj)), salesTxt(new Map(kids.flatMap(t => [...t.kids.values()]).reduce((m, x) => { const o = m.get(x.key) || {key: x.key, A: zero(), B: zero()}; add(o.A, x.A); add(o.B, x.B); m.set(x.key, o); return m; }, new Map()))), '',
       '소계', fmtPct(rateOf(mj.A, k)), fmtPct(rateOf(mj.B, k)), fmtPp(dR(mj), 1), fmtPp(subImp), impTxt([...agg].map(([n, v]) => ({n, v})))]];
     for (let j = 0; j < kids.length; j++){
