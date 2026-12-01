@@ -66,7 +66,7 @@ td.n,th.n{text-align:right}
   </div>
   <div class="card">
     <h2>1. 자료 넣기</h2>
-    <p class="need">일자별 열("01 일 EDI납품수량", "01 일 납품금액" …)이 옆으로 늘어선 EDI 엑셀을 넣으면, 앞쪽 열(구분 ~ 단위)은 그대로 두고(납품거래처·납품거래처명 열은 빼고, EDI 납품점포·점포명·발주 총수량·총금액은 칸만 비운 뒤 같아진 줄은 합쳐요) 날짜마다 한 줄씩 <b>날짜 · 납품수량 · 납품금액</b>으로 바꿔요. 수량·금액이 0인 날도 모두 남겨요.</p>
+    <p class="need">일자별 열("01 일 EDI납품수량", "01 일 납품금액" …)이 옆으로 늘어선 EDI 엑셀을 넣으면, 앞쪽 열(구분 ~ 단위)은 그대로 두고(납품거래처·납품거래처명 열은 빼고, EDI 납품점포·점포명·발주 총수량·총금액은 칸만 비운 뒤 같아진 줄은 합쳐요) 날짜마다 한 줄씩 바꿔요. 결과 열은 <b>일자</b>(맨 왼쪽) · 구분 ~ 단위 · <b>EDI수량 · 전환수량변환</b>(전환수량 × EDI수량) · <b>매입금액</b> 순서예요. 수량·금액이 0인 날도 모두 남겨요.</p>
     <label class="fld">기준 연·월 ("01 일"이 이 달의 1일)<input type="month" id="month"></label>
     <div class="inputs">
       <div class="zone" id="paste" tabindex="0"><b>여기를 클릭하고 Ctrl+V</b><span>엑셀에서 제목 행까지 복사해 붙여넣기</span></div>
@@ -271,9 +271,17 @@ function convert(sheets, month, map = []){
     for (const i of [qPos, aPos]) if (row[i] !== '') m[i] = (Number(m[i]) || 0) + row[i];
   }
   const mergedRows = out.length - merged.size;
-  out.length = 0; for (const row of merged.values()) out.push(row);
+  // 결과 열 순서: 일자 · (구분 ~ 단위) · EDI수량 · 전환수량변환(전환수량 × EDI수량) · 매입금액 · (채널)
+  const convIdx = idHeads.findIndex(h => norm(h) === '전환수량');
+  if (convIdx < 0) warnings.push('"전환수량" 열이 없어 전환수량변환은 빈칸으로 둬요.');
+  out.length = 0;
+  for (const row of merged.values()){
+    const ids = row.slice(0, idHeads.length), qty = row[qPos], cv = convIdx < 0 ? NaN : num(ids[convIdx]);
+    const conv = qty === '' || cv === '' || Number.isNaN(cv) ? '' : Number(qty) * Number(cv);
+    out.push([row[idHeads.length], ...ids, qty, conv, row[aPos], ...(useMap ? [row[aPos + 1]] : [])]);
+  }
   for (const [k, n] of missing) errors.push(`채널 구분표에 없는 조합: ${k} (원본 ${n}행) → 채널 빈칸`);
-  return {heads: [...idHeads, '날짜', '납품수량', '납품금액', ...(useMap ? ['채널'] : [])], rows: out, sourceRows, warnings, errors, sheets: usedSheets, month, chanSum: useMap ? chanSum : null, mergedRows, srcQ, srcA};
+  return {heads: ['일자', ...idHeads, 'EDI수량', '전환수량변환', '매입금액', ...(useMap ? ['채널'] : [])], rows: out, sourceRows, warnings, errors, sheets: usedSheets, month, chanSum: useMap ? chanSum : null, mergedRows, srcQ, srcA};
 }
 
 // ---------- 화면 ----------
@@ -298,12 +306,12 @@ async function run(getSheets, name){
 function show(){
   const r = result;
   const box = (l, v) => { const d = el('div', null, 'stat'); d.append(el('span', l), el('b', v)); return d; };
-  const qi = r.heads.indexOf('납품수량'), ai = r.heads.indexOf('납품금액'), isN = i => i === qi || i === ai;
+  const qi = r.heads.indexOf('EDI수량'), ci = r.heads.indexOf('전환수량변환'), ai = r.heads.indexOf('매입금액'), isN = i => i === qi || i === ci || i === ai;
   const sumQ = r.rows.reduce((s, x) => s + (Number(x[qi]) || 0), 0), sumA = r.rows.reduce((s, x) => s + (Number(x[ai]) || 0), 0);
-  $('stats').replaceChildren(box('원본 행', fmt(r.sourceRows)), box('변환된 행', fmt(r.rows.length)), box('납품수량 합계', fmt(sumQ)), box('납품금액 합계', fmt(sumA)));
+  $('stats').replaceChildren(box('원본 행', fmt(r.sourceRows)), box('변환된 행', fmt(r.rows.length)), box('EDI수량 합계', fmt(sumQ)), box('매입금액 합계', fmt(sumA)));
   const notes = $('notes'); notes.replaceChildren();
   const same = Math.abs(sumA - r.srcA) < 0.005 && Math.abs(sumQ - r.srcQ) < 0.005;
-  notes.append(el('p', `원본 합계 납품수량 ${fmt(r.srcQ)} · 납품금액 ${fmt(r.srcA)} → 변환 결과 ${fmt(sumQ)} · ${fmt(sumA)} ${same ? '✔ 일치' : '✖ 불일치'}${r.mergedRows ? ` · 점포를 비워 같아진 ${fmt(r.mergedRows)}줄을 합쳤어요` : ''}`, `msg ${same ? 'ok' : 'err'}`));
+  notes.append(el('p', `원본 합계 납품수량 ${fmt(r.srcQ)} · 납품금액 ${fmt(r.srcA)} → 변환 결과 EDI수량 ${fmt(sumQ)} · 매입금액 · ${fmt(sumA)} ${same ? '✔ 일치' : '✖ 불일치'}${r.mergedRows ? ` · 점포를 비워 같아진 ${fmt(r.mergedRows)}줄을 합쳤어요` : ''}`, `msg ${same ? 'ok' : 'err'}`));
   notes.append(el('p', `기준 연·월 ${r.month} · 읽은 곳: ${sourceName}${r.sheets.length ? ` (${r.sheets.join(', ')})` : ''}`, 'sub'));
   for (const [list, cls, title] of [[r.errors, 'err', '확인이 필요해요'], [r.warnings, 'warn', '참고']]){
     if (!list.length) continue;
@@ -336,7 +344,7 @@ function show(){
 }
 function workbook(r){
   const ws = XLSX.utils.aoa_to_sheet([r.heads, ...r.rows], {cellDates: true, dateNF: 'yyyy-m-d'});
-  const dateCol = r.heads.indexOf('날짜');
+  const dateCol = r.heads.indexOf('일자');
   const range = XLSX.utils.decode_range(ws['!ref']);
   for (let R = 1; R <= range.e.r; R++){
     const c = ws[XLSX.utils.encode_cell({r: R, c: dateCol})];
