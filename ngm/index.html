@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>NGM 공헌이익 계산</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2433;--sub:#667085;--line:#e2e5ea;--pri:#1f5fbf;--pri-soft:#e8f0fb;--calc:#f6f7f9;--err:#b42318;--ok:#18794e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:0 24px;display:flex;align-items:center;height:56px}
+header h1{font-size:17px;margin:0}
+main{max-width:1180px;margin:0 auto;padding:20px 24px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px}
+.need{color:var(--sub);font-size:13px;margin:0 0 14px}
+.need code{background:var(--calc);padding:1px 5px;border-radius:4px;font-size:12px}
+button.main{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:8px 16px;font:inherit;font-weight:700;cursor:pointer}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+button.x{background:none;border:0;color:var(--sub);cursor:pointer;font-size:12px;padding:0 0 0 6px}
+.actions{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;font-size:13px;min-width:100%}
+th,td{padding:5px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+th{background:#f6f7f9;font-weight:700}
+td.lab,th.lab{text-align:left;position:sticky;left:0;background:var(--card);z-index:1}
+th.lab{background:#f6f7f9}
+td.kind{color:var(--sub);font-size:11.5px;text-align:center}
+tr.calc td{background:var(--calc)}
+tr.calc td.lab{background:var(--calc)}
+tr.key td{font-weight:700}
+tr.sep td{border-top:2px solid var(--line)}
+input{width:110px;padding:4px 6px;border:1px solid #c3c9d3;border-radius:5px;font:inherit;text-align:right;color:var(--ink);background:#fff}
+input.name{text-align:left;width:130px}
+input:focus{outline:2px solid var(--pri-soft);border-color:var(--pri)}
+.pos{color:var(--err)}.neg{color:var(--ok)}
+.hint{font-size:11px;color:var(--sub);font-weight:400}
+.sub{color:var(--sub);font-size:13px}
+@media(max-width:800px){main{padding:16px 16px 48px}header{padding:0 16px}}
+</style>
+</head>
+<body>
+<header><h1>NGM 공헌이익 계산</h1></header>
+<main>
+  <div class="card">
+    <h2>품목별 입력 · 계산</h2>
+    <p class="need"><b>흰 칸(기재)</b>에 값을 넣으면 <b>회색 줄(계산)</b>이 바로 계산돼요. %는 <code>24.1%</code> 또는 <code>24.1</code>처럼 넣으면 돼요. 엑셀의 세로 표(항목명 | 값)를 복사해 품목 칸 아무 데나 붙여넣으면 항목명에 맞춰 한 번에 들어가요. 입력값은 이 브라우저에만 저장돼요.</p>
+    <div class="actions">
+      <button class="main" id="add">품목 추가</button>
+      <button class="sec" id="copy">표 복사 (엑셀 붙여넣기용)</button>
+      <button class="sec" id="clear">모두 지우기</button>
+      <span class="sub" id="msg"></span>
+    </div>
+    <div class="tbl"><table id="tbl"></table></div>
+  </div>
+  <div class="card">
+    <h2>계산식</h2>
+    <p class="need" style="margin:0">
+      납품가 = 판매가 × (1 − PPM) ÷ 1.1 · 사전DC = 공장도가 − 납품가 · 광고비 = 납품가 × 광고비% · 판관비율 = 광고비 ÷ 공장도가 · 비용 = 사전DC + 광고비<br>
+      유통사 이익율 = PPM + (1 − PPM) × 광고비% (분모: 판매가 ÷ 1.1)<br>
+      NGM보전비용 = 판매가 ÷ 1.1 × (NGM − 유통사 이익율) → <span class="pos">+ 추가 지급</span> / <span class="neg">− 돌려받음</span><br>
+      공헌이익 = 공장도가 − 사전DC − 광고비 − 변동원가 − 물류비 · NGM 반영 후 = 공헌이익 − NGM보전비용 · 공헌이익율 = 공헌이익 ÷ 공장도가
+    </p>
+  </div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'ngm-calc-v1';
+// [key, 항목명, 'in'|'calc', 'amt'|'pct'|'pct2'|'text']
+const ROWS = [
+  ['name', '품목', 'in', 'text'],
+  ['fp', '공장도가', 'in', 'amt'],
+  ['sp', '판매가 (VAT 포함)', 'in', 'amt'],
+  ['ppm', 'PPM', 'in', 'pct'],
+  ['dp', '납품가', 'calc', 'amt'],
+  ['dc', '사전DC', 'calc', 'amt'],
+  ['dcr', '사전DC%', 'calc', 'pct'],
+  ['adr', '광고비%', 'in', 'pct'],
+  ['ad', '광고비', 'calc', 'amt'],
+  ['sgr', '판관비율', 'calc', 'pct'],
+  ['cost', '비용', 'calc', 'amt'],
+  ['costr', '비용%', 'calc', 'pct'],
+  ['ngm', 'NGM', 'in', 'pct2'],
+  ['rr', '유통사 이익율', 'calc', 'pct2'],
+  ['ngmc', 'NGM보전비용', 'calc', 'amt'],
+  ['ngmr', 'NGM보전비용%', 'calc', 'pct'],
+  ['vc', '변동원가', 'in', 'amt'],
+  ['lc', '물류비', 'in', 'amt'],
+  ['cm', '공헌이익 (NGM 반영 전)', 'calc', 'amt'],
+  ['cmr', '공헌이익율 (NGM 반영 전)', 'calc', 'pct'],
+  ['cm2', '공헌이익 (NGM 반영 후)', 'calc', 'amt'],
+  ['cmr2', '공헌이익율 (NGM 반영 후)', 'calc', 'pct'],
+];
+const PCT_IN = new Set(['ppm', 'adr', 'ngm']);
+// 붙여넣기 항목명 → key (공백 무시)
+const ALIAS = {'품목': 'name', '품목명': 'name', '제품명': 'name', '공장도가': 'fp', '판매가': 'sp', '판매가(vat포함)': 'sp', 'ppm': 'ppm', 'ngm': 'ngm', '변동원가': 'vc', '원가': 'vc', '물류비': 'lc'};
+const norm = s => String(s == null ? '' : s).replace(/\s+/g, '').toLowerCase();
+
+function parseNum(v){
+  const s = String(v == null ? '' : v).replace(/[,\s₩원]/g, '');
+  if (s === '') return null;
+  const n = Number(s.replace(/%$/, ''));
+  return isFinite(n) ? n : NaN;
+}
+// % 입력: "24.1%" 또는 24.1 → 0.241, 1 미만 숫자(0.241)는 그대로 비율
+function parsePct(v){
+  const s = String(v == null ? '' : v).trim(), n = parseNum(s);
+  if (n == null || Number.isNaN(n)) return n;
+  return /%$/.test(s) || Math.abs(n) >= 1 ? n / 100 : n;
+}
+function calc(it){
+  const g = k => PCT_IN.has(k) ? parsePct(it[k]) : parseNum(it[k]);
+  const fp = g('fp'), sp = g('sp'), ppm = g('ppm'), adr = g('adr'), ngm = g('ngm'), vc = g('vc'), lc = g('lc');
+  const ok = (...a) => a.every(x => x != null && !Number.isNaN(x));
+  const o = {};
+  if (ok(sp, ppm)) o.dp = sp * (1 - ppm) / 1.1;
+  if (ok(fp, o.dp)){ o.dc = fp - o.dp; if (fp) o.dcr = o.dc / fp; }
+  if (ok(o.dp, adr)){ o.ad = o.dp * adr; if (ok(fp) && fp) o.sgr = o.ad / fp; }
+  if (ok(o.dc, o.ad)){ o.cost = o.dc + o.ad; if (fp) o.costr = o.cost / fp; }
+  if (ok(ppm, adr)) o.rr = ppm + (1 - ppm) * adr;
+  if (ok(sp, ngm, o.rr)){ o.ngmc = sp / 1.1 * (ngm - o.rr); if (ok(fp) && fp) o.ngmr = o.ngmc / fp; }
+  if (ok(o.cost, vc, lc)){ o.cm = fp - o.cost - vc - lc; if (fp) o.cmr = o.cm / fp; }
+  if (ok(o.cm, o.ngmc)){ o.cm2 = o.cm - o.ngmc; if (fp) o.cmr2 = o.cm2 / fp; }
+  const bad = Object.keys(it).filter(k => k !== 'name' && Number.isNaN(PCT_IN.has(k) ? parsePct(it[k]) : parseNum(it[k])));
+  return {o, bad};
+}
+const fmtA = v => v.toLocaleString('ko-KR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const fmtP = (v, d) => (v * 100).toFixed(d) + '%';
+const show = (k, type, v) => v == null ? '' : type === 'amt' ? fmtA(v) : fmtP(v, type === 'pct2' ? 2 : 1);
+
+let items = [];
+try { items = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { items = []; }
+if (!Array.isArray(items) || !items.length) items = [{}];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {} };
+
+function render(){
+  const t = $('tbl'); t.replaceChildren();
+  const hr = document.createElement('tr');
+  hr.append(Object.assign(document.createElement('th'), {className: 'lab', textContent: '항목'}), Object.assign(document.createElement('th'), {textContent: '구분'}));
+  items.forEach((it, i) => {
+    const th = document.createElement('th'); th.textContent = `품목 ${i + 1}`;
+    if (items.length > 1){ const b = Object.assign(document.createElement('button'), {className: 'x', textContent: '✕ 삭제', title: '이 품목 삭제'}); b.onclick = () => { items.splice(i, 1); save(); render(); }; th.append(b); }
+    hr.append(th);
+  });
+  const thead = document.createElement('thead'); thead.append(hr);
+  const tb = document.createElement('tbody');
+  const res = items.map(calc);
+  for (const [k, lab, kind, type] of ROWS){
+    const tr = document.createElement('tr');
+    tr.className = (kind === 'calc' ? 'calc' : '') + (k === 'cmr2' || k === 'ngmc' ? ' key' : '') + (k === 'vc' || k === 'ngm' ? ' sep' : '');
+    tr.append(Object.assign(document.createElement('td'), {className: 'lab', textContent: lab}), Object.assign(document.createElement('td'), {className: 'kind', textContent: kind === 'in' ? '기재' : '계산'}));
+    items.forEach((it, i) => {
+      const td = document.createElement('td');
+      if (kind === 'in'){
+        const inp = document.createElement('input');
+        inp.value = it[k] == null ? '' : it[k]; inp.dataset.k = k; inp.dataset.i = i;
+        if (type === 'text') inp.className = 'name';
+        inp.placeholder = type === 'text' ? '품목명' : type === 'amt' ? '0' : '0.0%';
+        inp.oninput = () => { it[k] = inp.value; save(); refresh(); };
+        inp.onpaste = e => pasteInto(e, i);
+        td.append(inp);
+      } else {
+        td.dataset.k = k; td.dataset.i = i;
+      }
+      tr.append(td);
+    });
+    tb.append(tr);
+  }
+  t.append(thead, tb);
+  refresh();
+}
+function refresh(){
+  const bads = [];
+  items.forEach((it, i) => {
+    const {o, bad} = calc(it);
+    if (bad.length) bads.push(`품목 ${i + 1}: ${bad.map(k => ROWS.find(r => r[0] === k)[1]).join(', ')} 숫자가 아니에요`);
+    for (const [k, , kind, type] of ROWS){
+      if (kind !== 'calc') continue;
+      const td = $('tbl').querySelector(`td[data-k="${k}"][data-i="${i}"]`);
+      if (!td) continue;
+      const v = o[k];
+      td.textContent = show(k, type, v);
+      td.classList.remove('pos', 'neg');
+      if (k === 'ngmc' && v != null){ td.classList.add(v > 0.0005 ? 'pos' : v < -0.0005 ? 'neg' : 'x0'); td.textContent += v > 0.0005 ? ' 지급' : v < -0.0005 ? ' 환급' : ''; }
+    }
+  });
+  $('msg').textContent = bads.join(' · ');
+  $('msg').style.color = bads.length ? 'var(--err)' : '';
+}
+// 엑셀 세로 표(항목명 \t 값 …) 붙여넣기
+function pasteInto(e, i){
+  const txt = (e.clipboardData || window.clipboardData).getData('text');
+  if (!/[\r\n\t]/.test(txt.trim())) return;
+  const lines = txt.split(/\r?\n/).map(l => l.split('\t')).filter(c => c.some(x => x.trim()));
+  let n = 0;
+  const it = items[i];
+  for (const c of lines){
+    const lab = norm(c[0]), val = (c[1] || '').trim();
+    if (!lab || val === '') continue;
+    let k = ALIAS[lab];
+    // 광고비는 두 줄(비율·금액) — % 값만 기재값으로 씀
+    if (lab === '광고비%' || lab === '광고비율' || (lab === '광고비' && /%$/.test(val))) k = 'adr';
+    if (!k) continue;
+    it[k] = val; n++;
+  }
+  if (!n) return;
+  e.preventDefault(); save(); render();
+  $('msg').style.color = ''; $('msg').textContent = `품목 ${i + 1}에 ${n}개 항목을 붙여넣었어요.`;
+}
+$('add').onclick = () => { items.push({}); save(); render(); };
+$('clear').onclick = () => { if (!confirm('입력한 품목을 모두 지울까요?')) return; items = [{}]; save(); render(); };
+$('copy').onclick = async () => {
+  const res = items.map(calc);
+  const lines = [['항목', '구분', ...items.map((it, i) => it.name || `품목 ${i + 1}`)].join('\t')];
+  for (const [k, lab, kind, type] of ROWS.slice(1)){
+    lines.push([lab, kind === 'in' ? '기재' : '계산', ...items.map((it, i) => kind === 'in' ? (it[k] || '') : show(k, type, res[i].o[k]))].join('\t'));
+  }
+  const tsv = lines.join('\r\n') + '\r\n';
+  window.lastCopy = tsv;
+  try { await navigator.clipboard.writeText(tsv); $('msg').textContent = '복사했어요. 엑셀에 붙여넣으세요.'; }
+  catch (e) { $('msg').textContent = '복사하지 못했어요. 브라우저 권한을 확인해 주세요.'; }
+  $('msg').style.color = '';
+};
+render();
+</script>
+</body>
+</html>
