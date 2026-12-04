@@ -12,7 +12,7 @@ const SETS = [
   {id: 'promo', title: '2. 행사차수', cols: ['년', '월', '차수', '행사시작일', '행사종료일', '행사기간', '팀', '채널', '차수(2)']},
   {id: 'pos', title: '3. POS RAW', cols: ['팀', '채널', '날짜', '88코드', '제품명', '판매수량', '판매금액'], append: true},
   {id: 'base', title: '4-1. 기준정보', cols: ['영업그룹 Name', '고객3레벨', '고객3레벨 Name', '부문', '팀', '채널', '채널2', '구분1(SAP)', '구분2(88)', 'EAN코드', 'EAN제품명', '제품코드', '제품명', '계약단가', '전환수량', '경영기획 대'], optional: ['경영기획 대']},
-  {id: 'margin', title: '4-2. 매익률 (납품가 채널)', cols: ['채널', '88바코드', '88바코드명', '제품코드', '제품명', '판매가(VAT+)', '납품가', '매익률']},
+  {id: 'margin', title: '4-2. 매익률 (납품가 채널)', cols: ['채널', '소 CAT', '88바코드', '88바코드명', '제품코드', '제품명', '판매가(VAT+)', '납품가', '매익률']},
 ];
 const SET = Object.fromEntries(SETS.map(s => [s.id, s]));
 const col = (id, name) => SET[id].cols.indexOf(name);
@@ -33,6 +33,7 @@ const codeKey = v => { const s = text(v); const d = s.replace(/\D/g, ''); return
 const prodKey = v => { const s = text(v); return /^\d+$/.test(s) ? s.replace(/^0+/, '') || '0' : s.toUpperCase(); };
 const chanKey = v => norm(v);
 // 매익률 채널 비교용: 앞의 "C1." 같은 구분 기호는 빼고 비교
+const catCode = v => { const m = norm(v).match(/^([a-z]*\d+)(?=[.\s(]|$)/); return m ? m[1] : ''; };
 const chanCore = v => chanKey(v).replace(/^[a-z]\d+\./, '');
 // 비율: "30%" · 30 → 0.3, 0.3 → 0.3
 const rate = v => { const s = text(v), n = num(s.replace(/%$/, '')); if (n == null) return null; return /%$/.test(s) || Math.abs(n) >= 1 ? n / 100 : n; };
@@ -89,10 +90,12 @@ function organize(st){
     const e = codeKey(r[gi('88바코드')]), p = prodKey(r[gi('제품코드')]);
     if (e && !margin.has(ck + '|' + e)) margin.set(ck + '|' + e, v);
     if (p && !margin.has(ck + '|P' + p)) margin.set(ck + '|P' + p, v);
-    // 소CAT 평균용: 제품기준의 소cat
-    const pc = p ? prod.get(p) : null, sc = norm(pc ? pc.c2 : '');
+    // 소CAT 평균용: 표의 소 CAT, 빈칸이면 제품기준의 소cat
+    const pc = p ? prod.get(p) : null, sc = norm(text(r[gi('소 CAT')]) || (pc ? pc.c2 : ''));
     if (m != null && m < 1 && sc){ const k2 = ck + '|' + sc, o = catAvg.get(k2) || {sum: 0, n: 0, seen: new Set()}; const id = p || e; if (!o.seen.has(id)){ o.seen.add(id); o.sum += m; o.n++; } catAvg.set(k2, o); }
   }
+  // 소CAT 이름이 조금 달라도("A01" · "A01. 단") 앞의 코드가 같으면 같은 소CAT으로 봄
+  for (const [k, o] of [...catAvg]){ const i = k.indexOf('|'), cc = catCode(k.slice(i + 1)); if (!cc) continue; const k2 = k.slice(0, i) + '|#' + cc, t = catAvg.get(k2) || {sum: 0, n: 0, seen: new Set()}; for (const id of o.seen) if (!t.seen.has(id)){ t.seen.add(id); } t.sum += o.sum; t.n += o.n; catAvg.set(k2, t); }
   const usedMarginChans = new Set();
   // 행사차수: 채널별 기간 목록
   const promo = new Map(), badPromo = [];
@@ -153,7 +156,7 @@ function organize(st){
       else {
       // 매익률이 없으면 같은 채널 · 같은 소CAT 품목들의 평균 매익률을 임시로 사용
       if (!part && (!g || g.m == null) && c && text(c.c2)){
-        const av = catAvg.get(ck + '|' + norm(c.c2));
+        const av = catAvg.get(ck + '|' + norm(c.c2)) || catAvg.get(ck + '|#' + catCode(c.c2));
         if (av && av.n){ g = {m: av.sum / av.n, tmp: true}; add(tmpMargin, ck + '|' + codeKey(ean), {chan: ch, ean, name: r[pi('제품명')], prod: b ? b.prod : '', cat: c.c2, m: g.m, n: av.n}, q, a, d); }
       }
       const tax = c ? c.tax : null;
