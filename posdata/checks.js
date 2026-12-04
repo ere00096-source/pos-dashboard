@@ -65,7 +65,7 @@ function renderChecks(o, st, stats, list, note){
     ['채널', 'EAN코드', '제품코드', '제품명', '전환수량', '사용'], [...I.dup.values()].flatMap(d => d.list.map((x, i) => [d.chan, d.ean, x.prod, x.name, x.conv, i ? '' : '사용 중'])), N([]), I.dup.size);
   section(list, '8. 매익률 채널인데 환산 판매금액을 못 구한 품목', '매익률 표에 있는 채널(판매금액이 납품가 기준)인데 매익률이나 과세 · 면세를 찾지 못해 환산 판매금액이 빈칸이에요. 매익률은 채널 + 88바코드, 없으면 채널 + 제품코드로 찾아요.',
     ['채널', '88코드', 'POS 제품명', '제품코드', '이유', ...SUM], [...I.noMargin.values()].sort(byA).map(x => [x.chan, x.ean, x.name, x.prod, x.why, ...sumCells(x)]), N([5, 6, 7]));
-  if (I.unusedMarginChans.length) section(list, '9. POS RAW에 없는 매익률 채널', '매익률 표의 채널 이름이 POS RAW 채널과 달라서 환산이 안 됐을 수 있어요. 채널 이름을 POS RAW와 같게 맞춰 주세요 (앞의 C1. 같은 기호는 달라도 돼요).',
+  if (I.unusedMarginChans.length) section(list, '9. POS RAW 채널과 연결 안 된 매익률 채널', '매익률 표의 채널 이름이 POS RAW 채널과 달라요. 4-2. 매익률 칸에서 POS 채널을 골라 연결해 주세요.',
     ['매익률 표 채널'], I.unusedMarginChans.map(x => [x]), N([]));
   if (I.badPromo.length) section(list, '10. 날짜를 읽지 못한 행사차수 줄', '행사시작일 · 행사종료일을 읽지 못했어요 (년 · 월 열과 01/14 같은 날짜가 필요해요).',
     SET.promo.cols, I.badPromo, N([]));

@@ -43,6 +43,7 @@ th{background:#f6f7f9;position:sticky;top:0;font-weight:700}
 #checkList .card{border:0;border-top:1px solid var(--line);border-radius:0;padding:14px 0 6px;margin:0}
 #checkList h2{font-size:14px}
 .sub{color:var(--sub);font-size:12.5px}
+.alias{margin-top:10px}.alias .need{margin:0 0 6px}.arow{display:flex;align-items:center;gap:6px;margin:4px 0;font-size:13px}.arow select{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:5px}.okc{color:var(--ok)}.warnc{color:var(--warn);font-weight:700}
 td.n,th.n{text-align:right}
 @media(max-width:800px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.inputs{grid-template-columns:1fr}main{padding:16px 16px 48px}header{padding:0 16px}}
 </style>
@@ -221,7 +222,9 @@ function build(){
     ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
     drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) take(set, () => fileSheets(f), f.name); });
-    cards[set.id] = {badge, msg, info, box, tbl, mode};
+    let alias = null;
+    if (set.id === 'margin'){ alias = el('div', null, 'alias'); card.insertBefore(alias, box); }
+    cards[set.id] = {badge, msg, info, box, tbl, mode, alias};
   }
 }
 function render(set){
@@ -239,6 +242,7 @@ function render(set){
     const num = v => Number(String(v).replace(/,/g, '')) || 0;
     c.info.append(el('span', `기간 ${ds[0] || '-'} ~ ${ds[ds.length - 1] || '-'} · 채널 ${new Set(r.rows.map(x => x[ci])).size}개 · 판매수량 ${fmt(r.rows.reduce((a, x) => a + num(x[qi]), 0))} · 판매금액 ${fmt(r.rows.reduce((a, x) => a + num(x[ai]), 0))}`));
   }
+  if (set.id === 'margin') renderAlias();
   const del = el('button', '지우기', 'sec');
   del.onclick = async () => { if (!confirm(`${set.title} 자료를 지울까요?`)) return; await dbPut(set.id, null); delete st[set.id]; render(set); renderOut(); c.msg.className = 'msg hide'; };
   c.info.append(del);
@@ -248,12 +252,33 @@ function render(set){
   c.tbl.append(th, tb);
   if (r.rows.length > 5){ const tr = el('tr'), td = el('td', `… 미리보기는 5행까지 (전체 ${fmt(r.rows.length)}행 저장됨)`); td.colSpan = set.cols.length; td.style.color = 'var(--sub)'; tr.append(td); tb.append(tr); }
 }
+// 매익률 표 채널 → POS RAW 채널 연결 (이름이 다를 때 한 번 골라 두면 저장)
+function renderAlias(){
+  const box = cards.margin.alias; box.replaceChildren();
+  if (!st.margin) return;
+  const gi = SET.margin.cols.indexOf('채널'), pci = SET.pos.cols.indexOf('채널');
+  const tabs = [...new Set(st.margin.rows.map(r => text(r[gi])).filter(Boolean))];
+  const posCh = st.pos ? [...new Set(st.pos.rows.map(r => text(r[pci])).filter(Boolean))].sort() : [];
+  box.append(el('p', '매익률 표 채널 → POS RAW 채널 연결 (이름이 달라도 여기서 한 번 고르면 저장돼요)', 'need'));
+  for (const tc of tabs){
+    const row = el('div', null, 'arow'), sel = el('select');
+    const auto = posCh.find(p => chanCore(p) === chanCore(tc));
+    sel.append(new Option(auto ? `(자동) ${auto}` : '— POS 채널 고르기 —', ''));
+    posCh.forEach(p => sel.append(new Option(p, p)));
+    sel.value = (st.alias || {})[tc] && posCh.includes(st.alias[tc]) ? st.alias[tc] : '';
+    sel.onchange = async () => { st.alias = {...(st.alias || {})}; if (sel.value) st.alias[tc] = sel.value; else delete st.alias[tc]; await dbPut('alias', st.alias); renderOut(); };
+    const ok = sel.value || auto;
+    row.append(el('b', tc), el('span', ' → '), sel, el('span', ok ? ' ✔' : ' 연결 필요', ok ? 'okc' : 'warnc'));
+    box.append(row);
+  }
+}
 let out = null;
 const pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '-';
 function renderOut(){
   const info = $('outInfo'), t = $('outTbl'); info.replaceChildren(); t.replaceChildren();
   if (!st.pos){ out = null; $('checkStats').replaceChildren(); $('checkList').replaceChildren(); $('checkNote').textContent = 'POS RAW를 올리면 연결 안 되는 코드 · 빈칸 목록이 여기에 나와요.'; info.append(el('span', 'POS RAW를 올리면 여기에 정리돼요.')); $('outBox').classList.add('hide'); return; }
   out = organize(st);
+  if (st.margin) renderAlias();
   renderChecks(out, st, $('checkStats'), $('checkList'), $('checkNote'));
   const I = out.issues, cnt = m => m.size;
   const s = el('span'); s.append(el('b', `${fmt(out.rows.length)}행`), ` · 판매금액 기준 연결률: 기준정보 ${pct(out.okMap, out.tot)} · 분류 ${pct(out.okCat, out.tot)} · 행사차수 ${pct(out.okPromo, out.tot)}`);
@@ -292,6 +317,7 @@ $('outSave').onclick = async () => {
 };
 build();
 (async () => {
+  try { st.alias = (await dbGet('alias')) || {}; } catch (e) { st.alias = {}; }
   for (const set of SETS){ try { const r = await dbGet(set.id); if (r) st[set.id] = r; } catch (e) { console.error(e); } render(set); }
   renderOut();
   window.ready = true;

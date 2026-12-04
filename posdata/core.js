@@ -22,7 +22,7 @@ const DB = 'pos-data-v2', STORE = 'sets';
 const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function dbGet(k){ const d = await idb(); return new Promise((res, rej) => { const q = d.transaction(STORE).objectStore(STORE).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); }
 async function dbPut(k, v){ const d = await idb(); return new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); v == null ? t.objectStore(STORE).delete(k) : t.objectStore(STORE).put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
-async function loadAll(){ const st = {}; for (const s of SETS){ const r = await dbGet(s.id); if (r) st[s.id] = r; } return st; }
+async function loadAll(){ const st = {}; for (const s of SETS){ const r = await dbGet(s.id); if (r) st[s.id] = r; } st.alias = (await dbGet('alias')) || {}; return st; }
 
 // ---------- 값 다듬기 ----------
 const num = v => { const s = text(v).replace(/[,₩원\s]/g, ''); if (s === '' || s === '-') return null; const n = Number(s); return isFinite(n) ? n : null; };
@@ -76,8 +76,9 @@ function organize(st){
   const G = SET.margin.cols, gi = n => G.indexOf(n);
   const margin = new Map(), marginChans = new Map();
   for (const r of (st.margin ? st.margin.rows : [])){
-    const ck = chanCore(r[gi('채널')]); if (!ck) continue;
-    marginChans.set(ck, r[gi('채널')]);
+    // 매익률 표 채널 이름 → POS RAW 채널 (화면에서 연결한 값, 없으면 이름 그대로)
+    const tc = text(r[gi('채널')]), ck = chanCore((st.alias || {})[tc] || tc); if (!ck) continue;
+    marginChans.set(ck, tc);
     let m = rate(r[gi('매익률')]);
     if (m == null){ const sp = num(r[gi('판매가(VAT+)')]), dp = num(r[gi('납품가')]); if (sp && dp) m = 1 - dp * 1.1 / sp; }
     const v = {m, row: r};
