@@ -1,0 +1,110 @@
+'use strict';
+// POS DATA 공통: 자료 정의 · 저장소 · RAW 정리 (브라우저 안에서만 계산)
+const text = v => v == null ? '' : String(v).replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+const norm = v => text(v).replace(/\s+/g, '').toLowerCase();
+const pad = n => String(n).padStart(2, '0');
+const fmt = n => Number(n || 0).toLocaleString('ko-KR');
+
+// 같은 이름이 두 번 나오는 열은 두 번째를 "이름(2)"로 저장
+const SETS = [
+  {id: 'chan', title: '1-1. 채널기준', cols: ['영업그룹 Name', '고객3레벨', '채널', '채널2']},
+  {id: 'prod', title: '1-2. 제품기준', cols: ['제품번호', '제품번호 Name', '대cat', '소cat', '세분류', '과세면세', '과세면세(2)']},
+  {id: 'promo', title: '2. 행사차수', cols: ['년', '월', '차수', '행사시작일', '행사종료일', '행사기간', '팀', '채널', '차수(2)']},
+  {id: 'pos', title: '3. POS RAW', cols: ['팀', '채널', '날짜', '88코드', '제품명', '판매수량', '판매금액'], append: true},
+  {id: 'base', title: '4. 기준정보', cols: ['영업그룹 Name', '고객3레벨', '고객3레벨 Name', '부문', '팀', '채널', '채널2', '구분1(SAP)', '구분2(88)', 'EAN코드', 'EAN제품명', '제품코드', '제품명', '계약단가', '전환수량']},
+];
+const SET = Object.fromEntries(SETS.map(s => [s.id, s]));
+const col = (id, name) => SET[id].cols.indexOf(name);
+
+// ---------- 저장소 (IndexedDB) ----------
+const DB = 'pos-data-v2', STORE = 'sets';
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function dbGet(k){ const d = await idb(); return new Promise((res, rej) => { const q = d.transaction(STORE).objectStore(STORE).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); }
+async function dbPut(k, v){ const d = await idb(); return new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); v == null ? t.objectStore(STORE).delete(k) : t.objectStore(STORE).put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+async function loadAll(){ const st = {}; for (const s of SETS){ const r = await dbGet(s.id); if (r) st[s.id] = r; } return st; }
+
+// ---------- 값 다듬기 ----------
+const num = v => { const s = text(v).replace(/[,₩원\s]/g, ''); if (s === '' || s === '-') return null; const n = Number(s); return isFinite(n) ? n : null; };
+// 88코드·EAN코드: 숫자만, 앞의 0은 무시
+const codeKey = v => { const s = text(v); const d = s.replace(/\D/g, ''); return d ? d.replace(/^0+/, '') || '0' : s.toUpperCase(); };
+const prodKey = v => { const s = text(v); return /^\d+$/.test(s) ? s.replace(/^0+/, '') || '0' : s.toUpperCase(); };
+const chanKey = v => norm(v);
+// 행사 시작·종료일: "01/14(수)", "1/14", "2026-01-14", "1월 14일" → yyyy-mm-dd (년·월 열로 연도 보정)
+function promoDate(v, year, month){
+  const s = text(v);
+  let m = s.match(/^(\d{4})[-./년\s]*(\d{1,2})[-./월\s]*(\d{1,2})/);
+  if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m = s.match(/^(\d{1,2})\s*[/.\-월]\s*(\d{1,2})/);
+  if (!m || !year) return '';
+  let y = year; const mm = +m[1];
+  if (month && mm - month > 6) y--; else if (month && month - mm > 6) y++;
+  return `${y}-${pad(mm)}-${pad(m[2])}`;
+}
+
+// ---------- RAW 정리 ----------
+const OUT_HEADS = ['팀', '채널', '날짜', '행사차수', '88코드', '제품명', '판매수량', '판매금액', 'ASP', '대CAT', '소CAT', '세분류', '환산수량'];
+function organize(st){
+  const P = SET.pos.cols, B = SET.base.cols, R = SET.prod.cols, M = SET.promo.cols;
+  const pi = n => P.indexOf(n), bi = n => B.indexOf(n), ri = n => R.indexOf(n), mi = n => M.indexOf(n);
+  // 기준정보: 채널 + EAN → 제품코드·전환수량 (처음 나온 줄 사용, 다른 값은 중복으로 표시)
+  const base = new Map(), dup = new Map();
+  for (const r of (st.base ? st.base.rows : [])){
+    const k = chanKey(r[bi('채널')]) + '|' + codeKey(r[bi('EAN코드')]);
+    if (!codeKey(r[bi('EAN코드')])) continue;
+    const v = {chan: r[bi('채널')], ean: r[bi('EAN코드')], prod: text(r[bi('제품코드')]), name: text(r[bi('제품명')]), conv: text(r[bi('전환수량')])};
+    const o = base.get(k);
+    if (!o){ base.set(k, v); continue; }
+    if (prodKey(o.prod) !== prodKey(v.prod) || num(o.conv) !== num(v.conv)){
+      const d = dup.get(k) || {chan: v.chan, ean: v.ean, list: [o]};
+      if (!d.list.some(x => prodKey(x.prod) === prodKey(v.prod) && num(x.conv) === num(v.conv))) d.list.push(v);
+      dup.set(k, d);
+    }
+  }
+  // 제품기준: 제품번호 → 분류
+  const prod = new Map();
+  for (const r of (st.prod ? st.prod.rows : [])){ const k = prodKey(r[ri('제품번호')]); if (k && !prod.has(k)) prod.set(k, {name: r[ri('제품번호 Name')], c1: r[ri('대cat')], c2: r[ri('소cat')], c3: r[ri('세분류')]}); }
+  // 행사차수: 채널별 기간 목록
+  const promo = new Map(), badPromo = [];
+  for (const r of (st.promo ? st.promo.rows : [])){
+    const y = num(r[mi('년')]), mo = num(r[mi('월')]);
+    const s = promoDate(r[mi('행사시작일')], y, mo), e = promoDate(r[mi('행사종료일')], y, mo);
+    const label = text(r[mi('차수(2)')]) || (mo && text(r[mi('차수')]) ? `${mo}월${text(r[mi('차수')])}` : text(r[mi('차수')]));
+    if (!s || !e){ badPromo.push(r); continue; }
+    const k = chanKey(r[mi('채널')]);
+    if (!promo.has(k)) promo.set(k, []);
+    promo.get(k).push({s, e: e < s ? s : e, label});
+  }
+  for (const l of promo.values()) l.sort((a, b) => a.s < b.s ? -1 : 1);
+  const findRound = (ch, d) => { const l = promo.get(chanKey(ch)); if (!l) return null; for (const x of l) if (x.s <= d && d <= x.e) return x.label; return ''; };
+
+  const rows = [], noMap = new Map(), blankConv = new Map(), noProd = new Map(), blankCat = new Map(), noPromo = new Map(), noPromoChan = new Map();
+  const add = (m, k, init, q, a, d) => { const o = m.get(k) || {...init, rows: 0, q: 0, a: 0, d1: d, d2: d}; o.rows++; o.q += q || 0; o.a += a || 0; if (d < o.d1) o.d1 = d; if (d > o.d2) o.d2 = d; m.set(k, o); };
+  let tot = 0, okMap = 0, okCat = 0, okPromo = 0;
+  for (const r of (st.pos ? st.pos.rows : [])){
+    const ch = r[pi('채널')], d = r[pi('날짜')], ean = r[pi('88코드')];
+    const q = num(r[pi('판매수량')]), a = num(r[pi('판매금액')]);
+    tot += a || 0;
+    const b = base.get(chanKey(ch) + '|' + codeKey(ean));
+    let c = null, conv = null;
+    if (!b) add(noMap, chanKey(ch) + '|' + codeKey(ean), {chan: ch, ean, name: r[pi('제품명')]}, q, a, d);
+    else {
+      okMap += a || 0;
+      conv = num(b.conv);
+      if (!conv || !b.prod) add(blankConv, chanKey(ch) + '|' + codeKey(ean), {chan: ch, ean, name: r[pi('제품명')], prod: b.prod, conv: b.conv}, q, a, d);
+      if (b.prod){
+        c = prod.get(prodKey(b.prod));
+        if (!c) add(noProd, prodKey(b.prod), {prod: b.prod, name: b.name}, q, a, d);
+        else if (!text(c.c1) || !text(c.c2) || !text(c.c3)) add(blankCat, prodKey(b.prod), {prod: b.prod, name: c.name, c1: c.c1, c2: c.c2, c3: c.c3}, q, a, d);
+        else okCat += a || 0;
+      }
+    }
+    const round = findRound(ch, d);
+    if (round === null) add(noPromoChan, chanKey(ch), {chan: ch}, q, a, d);
+    else if (!round) add(noPromo, chanKey(ch) + '|' + d, {chan: ch, date: d}, q, a, d);
+    else okPromo += a || 0;
+    const asp = q ? Math.round(a / q * 100) / 100 : '';
+    rows.push([r[pi('팀')], ch, d, round || '', ean, r[pi('제품명')], q == null ? '' : q, a == null ? '' : a, asp,
+      c ? c.c1 : '', c ? c.c2 : '', c ? c.c3 : '', q != null && conv ? q * conv : '']);
+  }
+  return {heads: OUT_HEADS, rows, tot, okMap, okCat, okPromo, issues: {noMap, blankConv, noProd, blankCat, noPromo, noPromoChan, dup, badPromo}};
+}

@@ -45,32 +45,22 @@ th{background:#f6f7f9;position:sticky;top:0;font-weight:700}
 <main>
   <p class="lock">🔒 올린 자료는 이 브라우저(IndexedDB)에만 저장되고 어디로도 보내지 않아요. 각 칸에 엑셀에서 제목 행까지 복사해 붙여넣거나 파일을 끌어다 놓으세요.</p>
   <div id="cards"></div>
+  <div class="card" id="outCard">
+    <h2>5. 정리된 RAW</h2>
+    <p class="need">POS RAW에 기준표를 붙여요. 채널+88코드 → 기준정보(채널+EAN코드)의 제품코드·전환수량 → 제품기준(제품번호)의 대CAT·소CAT·세분류, 채널+날짜 → 행사차수 기간의 차수. ASP = 판매금액 ÷ 판매수량, 환산수량 = 판매수량 × 전환수량. 연결 안 된 칸은 빈칸이고, 목록은 <a href="check/">기준정보 점검</a> 페이지에서 볼 수 있어요.</p>
+    <div class="info" id="outInfo"></div>
+    <div class="info"><button class="sec" id="outSave">엑셀로 저장</button><button class="sec" id="outCopy">표 복사</button><a href="check/">기준정보 점검 →</a><span id="outMsg"></span></div>
+    <div class="tbl" id="outBox" style="max-height:420px"><table id="outTbl"></table></div>
+  </div>
 </main>
 <script src="../xlsx.full.min.js"></script>
+<script src="core.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const fmt = n => Number(n || 0).toLocaleString('ko-KR');
-const text = v => v == null ? '' : String(v).replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
-const norm = v => text(v).replace(/\s+/g, '').toLowerCase();
 class UserError extends Error {}
 function el(tag, content, cls){ const e = document.createElement(tag); if (content != null) e.textContent = content; if (cls) e.className = cls; return e; }
 
-// ---------- 자료 종류 ----------
-// 같은 이름이 두 번 나오는 열은 두 번째를 "이름(2)"로 저장
-const SETS = [
-  {id: 'chan', title: '1-1. 채널기준', cols: ['영업그룹 Name', '고객3레벨', '채널', '채널2']},
-  {id: 'prod', title: '1-2. 제품기준', cols: ['제품번호', '제품번호 Name', '대cat', '소cat', '세분류', '과세면세', '과세면세(2)']},
-  {id: 'promo', title: '2. 행사차수', cols: ['년', '월', '차수', '행사시작일', '행사종료일', '행사기간', '팀', '채널', '차수(2)']},
-  {id: 'pos', title: '3. POS RAW', cols: ['팀', '채널', '날짜', '88코드', '제품명', '판매수량', '판매금액'], append: true},
-  {id: 'base', title: '4. 기준정보', cols: ['영업그룹 Name', '고객3레벨', '고객3레벨 Name', '부문', '팀', '채널', '채널2', '구분1(SAP)', '구분2(88)', 'EAN코드', 'EAN제품명', '제품코드', '제품명', '계약단가', '전환수량']},
-];
-
-// ---------- 저장소 (IndexedDB) ----------
-const DB = 'pos-data-v2', STORE = 'sets';
-const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-async function dbGet(k){ const d = await idb(); return new Promise((res, rej) => { const q = d.transaction(STORE).objectStore(STORE).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); }
-async function dbPut(k, v){ const d = await idb(); return new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); v == null ? t.objectStore(STORE).delete(k) : t.objectStore(STORE).put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
 const st = {};
 
 // ---------- 입력 읽기 ----------
@@ -105,7 +95,6 @@ async function fileSheets(file){
   try { wb = XLSX.read(new Uint8Array(buf), {type: 'array', dense: true, cellDates: true}); } catch { throw new UserError(DRM_HINT); }
   return wb.SheetNames.filter(n => wb.Sheets[n] && wb.Sheets[n]['!ref']).map(n => ({name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: null, blankrows: false})}));
 }
-const pad = n => String(n).padStart(2, '0');
 // 셀 값 → 글자 (긴 바코드는 지수표기 없이, 날짜는 yyyy-mm-dd)
 function cellText(v){
   if (v == null) return '';
@@ -172,7 +161,7 @@ async function take(set, getSheets, name){
     const rec = {rows, cols: set.cols, missing: r.missing, extra: r.extra, source: name + (r.sheet && r.sheet !== name ? ` (${r.sheet})` : ''), at: new Date().toISOString(), added: r.rows.length, replaced};
     await dbPut(set.id, rec);
     st[set.id] = rec;
-    render(set);
+    render(set); renderOut();
     const parts = [`${fmt(r.rows.length)}행을 읽었어요.`];
     if (set.id === 'pos' && c.mode() === 'append') parts.push(`기존 자료에 추가했어요${replaced ? ` (같은 채널·날짜 기존 ${fmt(replaced)}행은 새 자료로 바꿈)` : ''}.`);
     if (r.missing.length) notes.push(`없는 열: ${r.missing.join(', ')} (빈칸으로 저장)`);
@@ -238,7 +227,7 @@ function render(set){
     c.info.append(el('span', `기간 ${ds[0] || '-'} ~ ${ds[ds.length - 1] || '-'} · 채널 ${new Set(r.rows.map(x => x[ci])).size}개 · 판매수량 ${fmt(r.rows.reduce((a, x) => a + num(x[qi]), 0))} · 판매금액 ${fmt(r.rows.reduce((a, x) => a + num(x[ai]), 0))}`));
   }
   const del = el('button', '지우기', 'sec');
-  del.onclick = async () => { if (!confirm(`${set.title} 자료를 지울까요?`)) return; await dbPut(set.id, null); delete st[set.id]; render(set); c.msg.className = 'msg hide'; };
+  del.onclick = async () => { if (!confirm(`${set.title} 자료를 지울까요?`)) return; await dbPut(set.id, null); delete st[set.id]; render(set); renderOut(); c.msg.className = 'msg hide'; };
   c.info.append(del);
   const hr = el('tr'); set.cols.forEach(h => hr.append(el('th', h)));
   const th = el('thead'); th.append(hr); const tb = el('tbody');
@@ -246,9 +235,50 @@ function render(set){
   c.tbl.append(th, tb);
   if (r.rows.length > 5){ const tr = el('tr'), td = el('td', `… 미리보기는 5행까지 (전체 ${fmt(r.rows.length)}행 저장됨)`); td.colSpan = set.cols.length; td.style.color = 'var(--sub)'; tr.append(td); tb.append(tr); }
 }
+let out = null;
+const pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '-';
+function renderOut(){
+  const info = $('outInfo'), t = $('outTbl'); info.replaceChildren(); t.replaceChildren();
+  if (!st.pos){ out = null; info.append(el('span', 'POS RAW를 올리면 여기에 정리돼요.')); $('outBox').classList.add('hide'); return; }
+  out = organize(st);
+  const I = out.issues, cnt = m => m.size;
+  const s = el('span'); s.append(el('b', `${fmt(out.rows.length)}행`), ` · 판매금액 기준 연결률: 기준정보 ${pct(out.okMap, out.tot)} · 분류 ${pct(out.okCat, out.tot)} · 행사차수 ${pct(out.okPromo, out.tot)}`);
+  info.append(s);
+  const n = cnt(I.noMap) + cnt(I.blankConv) + cnt(I.noProd) + cnt(I.blankCat) + cnt(I.noPromo) + cnt(I.noPromoChan) + cnt(I.dup);
+  info.append(el('span', n ? `점검할 항목 ${fmt(n)}건 → 기준정보 점검에서 확인` : '점검할 항목 없음 ✔'));
+  if (!st.base || !st.prod || !st.promo) info.append(el('span', `아직 안 올린 기준표: ${[!st.base && '기준정보', !st.prod && '제품기준', !st.promo && '행사차수'].filter(Boolean).join(', ')}`));
+  $('outBox').classList.remove('hide');
+  const NUMC = new Set([6, 7, 8, 12]);
+  const hr = el('tr'); out.heads.forEach(h => hr.append(el('th', h)));
+  const th = el('thead'); th.append(hr); const tb = el('tbody');
+  for (const row of out.rows.slice(0, 100)){ const tr = el('tr'); row.forEach((v, i) => { const td = el('td', NUMC.has(i) && v !== '' ? Number(v).toLocaleString('ko-KR', {maximumFractionDigits: 2}) : v); if (NUMC.has(i)) td.style.textAlign = 'right'; tr.append(td); }); tb.append(tr); }
+  if (out.rows.length > 100){ const tr = el('tr'), td = el('td', `… 미리보기는 100행까지 (저장·복사에는 ${fmt(out.rows.length)}행 모두)`); td.colSpan = out.heads.length; td.style.color = 'var(--sub)'; tr.append(td); tb.append(tr); }
+  t.append(th, tb);
+}
+const toTsv = o => [o.heads, ...o.rows].map(r => r.map(v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\r\n') + '\r\n';
+$('outCopy').onclick = async () => {
+  if (!out) return;
+  window.lastCopy = toTsv(out);
+  try { await navigator.clipboard.writeText(window.lastCopy); $('outMsg').textContent = `${fmt(out.rows.length)}행을 복사했어요.`; }
+  catch (e) { $('outMsg').textContent = `복사하지 못했어요: ${e.message}`; }
+};
+$('outSave').onclick = async () => {
+  if (!out) return;
+  const ws = XLSX.utils.aoa_to_sheet([out.heads, ...out.rows]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '정리된 RAW');
+  const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name = 'POS_정리.xlsx';
+  const make = () => XLSX.write(wb, {type: 'array', bookType: 'xlsx'});
+  if (window.showSaveFilePicker){
+    try { const h = await window.showSaveFilePicker({suggestedName: name, types: [{description: '엑셀 파일', accept: {[type]: ['.xlsx']}}]}); const w = await h.createWritable(); await w.write(new Blob([make()], {type})); await w.close(); $('outMsg').textContent = '저장했어요.'; return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(new Blob([make()], {type})); const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  $('outMsg').textContent = '다운로드를 시작했어요.';
+};
 build();
 (async () => {
   for (const set of SETS){ try { const r = await dbGet(set.id); if (r) st[set.id] = r; } catch (e) { console.error(e); } render(set); }
+  renderOut();
   window.ready = true;
 })();
 </script>
