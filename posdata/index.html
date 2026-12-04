@@ -54,7 +54,7 @@ td.n,th.n{text-align:right}
   <div id="cards"></div>
   <div class="card" id="outCard">
     <h2>5. 정리된 RAW</h2>
-    <p class="need">POS RAW에 기준표를 붙여요. 채널+88코드 → 기준정보(채널+EAN코드)의 제품코드·전환수량 → 제품기준(제품번호)의 대CAT·소CAT·세분류, 채널+날짜 → 행사차수 기간의 차수. ASP = 판매금액 ÷ 판매수량, 환산수량 = 판매수량 × 전환수량. 연결 안 된 칸은 빈칸이고, 목록은 아래 <a href="#checkCard">6. 기준정보 점검</a>에서 볼 수 있어요.</p>
+    <p class="need">POS RAW에 기준표를 붙여요. 기준정보의 제품코드나 경영기획 대 열이 "제외코드"인 품목(우리회사 제품 아님)은 빼요. 채널+88코드 → 기준정보(채널+EAN코드)의 제품코드·전환수량 → 제품기준(제품번호)의 대CAT·소CAT·세분류, 채널+날짜 → 행사차수 기간의 차수. ASP = 판매금액 ÷ 판매수량, 환산수량 = 판매수량 × 전환수량. 연결 안 된 칸은 빈칸이고, 목록은 아래 <a href="#checkCard">6. 기준정보 점검</a>에서 볼 수 있어요.</p>
     <div class="info" id="outInfo"></div>
     <div class="info"><button class="sec" id="outSave">엑셀로 저장</button><button class="sec" id="outCopy">표 복사</button><a href="#checkCard">기준정보 점검 ↓</a><span id="outMsg"></span></div>
     <div class="tbl" id="outBox" style="max-height:420px"><table id="outTbl"></table></div>
@@ -128,7 +128,7 @@ function readSet(set, sheets){
   }
   if (!best || best.hit < Math.ceil(want.length / 2)) throw new UserError(`제목 행을 찾지 못했어요. 첫 줄에 ${set.cols.join(' · ')} 열이 있어야 해요.`);
   const idx = want.map(w => best.heads.indexOf(w));
-  const missing = set.cols.filter((c, j) => idx[j] < 0);
+  const missing = set.cols.filter((c, j) => idx[j] < 0 && !(set.optional || []).includes(c));
   const extra = best.heads.map((h, i) => h && !want.includes(h) ? text(best.sheet.rows[best.hi][i]) : '').filter(Boolean);
   const rows = [];
   for (let r = best.hi + 1; r < best.sheet.rows.length; r++){
@@ -195,7 +195,7 @@ function build(){
   for (const set of SETS){
     const card = el('div', null, 'card');
     const h = el('h2', set.title), badge = el('span', '없음', 'badge none'); h.append(badge);
-    const need = el('p', null, 'need'); need.innerHTML = '열: ' + set.cols.map(c => `<code>${c.replace(/\(2\)$/, ' (두 번째)')}</code>`).join(' ');
+    const need = el('p', null, 'need'); need.innerHTML = '열: ' + set.cols.map(c => `<code>${c.replace(/\(2\)$/, ' (두 번째)')}${(set.optional || []).includes(c) ? ' (있으면)' : ''}</code>`).join(' ');
     card.append(h, need);
     let mode = () => 'replace';
     if (set.append){
@@ -258,6 +258,7 @@ function renderOut(){
   const I = out.issues, cnt = m => m.size;
   const s = el('span'); s.append(el('b', `${fmt(out.rows.length)}행`), ` · 판매금액 기준 연결률: 기준정보 ${pct(out.okMap, out.tot)} · 분류 ${pct(out.okCat, out.tot)} · 행사차수 ${pct(out.okPromo, out.tot)}`);
   info.append(s);
+  if (out.exclRows) info.append(el('span', `제외코드 ${fmt(out.exclRows)}행 (판매금액 ${fmt(out.exclAmt)})은 정리에서 뺐어요`));
   const n = cnt(I.noMap) + cnt(I.blankConv) + cnt(I.noProd) + cnt(I.blankCat) + cnt(I.noPromo) + cnt(I.noPromoChan) + cnt(I.dup);
   info.append(el('span', n ? `점검할 항목 ${fmt(n)}건 → 아래 6. 기준정보 점검에서 확인` : '점검할 항목 없음 ✔'));
   if (!st.base || !st.prod || !st.promo) info.append(el('span', `아직 안 올린 기준표: ${[!st.base && '기준정보', !st.prod && '제품기준', !st.promo && '행사차수'].filter(Boolean).join(', ')}`));

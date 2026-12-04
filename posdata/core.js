@@ -11,7 +11,7 @@ const SETS = [
   {id: 'prod', title: '1-2. 제품기준', cols: ['제품번호', '제품번호 Name', '대cat', '소cat', '세분류', '과세면세', '과세면세(2)']},
   {id: 'promo', title: '2. 행사차수', cols: ['년', '월', '차수', '행사시작일', '행사종료일', '행사기간', '팀', '채널', '차수(2)']},
   {id: 'pos', title: '3. POS RAW', cols: ['팀', '채널', '날짜', '88코드', '제품명', '판매수량', '판매금액'], append: true},
-  {id: 'base', title: '4. 기준정보', cols: ['영업그룹 Name', '고객3레벨', '고객3레벨 Name', '부문', '팀', '채널', '채널2', '구분1(SAP)', '구분2(88)', 'EAN코드', 'EAN제품명', '제품코드', '제품명', '계약단가', '전환수량']},
+  {id: 'base', title: '4. 기준정보', cols: ['영업그룹 Name', '고객3레벨', '고객3레벨 Name', '부문', '팀', '채널', '채널2', '구분1(SAP)', '구분2(88)', 'EAN코드', 'EAN제품명', '제품코드', '제품명', '계약단가', '전환수량', '경영기획 대'], optional: ['경영기획 대']},
 ];
 const SET = Object.fromEntries(SETS.map(s => [s.id, s]));
 const col = (id, name) => SET[id].cols.indexOf(name);
@@ -52,6 +52,8 @@ function organize(st){
     const k = chanKey(r[bi('채널')]) + '|' + codeKey(r[bi('EAN코드')]);
     if (!codeKey(r[bi('EAN코드')])) continue;
     const v = {chan: r[bi('채널')], ean: r[bi('EAN코드')], prod: text(r[bi('제품코드')]), name: text(r[bi('제품명')]), conv: text(r[bi('전환수량')])};
+    // 우리회사 제품이 아닌 코드: 제품코드 또는 경영기획 대 열에 "제외코드"
+    v.excl = norm(v.prod).includes('제외코드') || norm(r[bi('경영기획 대')]).includes('제외코드');
     const o = base.get(k);
     if (!o){ base.set(k, v); continue; }
     if (prodKey(o.prod) !== prodKey(v.prod) || num(o.conv) !== num(v.conv)){
@@ -79,12 +81,13 @@ function organize(st){
 
   const rows = [], noMap = new Map(), blankConv = new Map(), noProd = new Map(), blankCat = new Map(), noPromo = new Map(), noPromoChan = new Map();
   const add = (m, k, init, q, a, d) => { const o = m.get(k) || {...init, rows: 0, q: 0, a: 0, d1: d, d2: d}; o.rows++; o.q += q || 0; o.a += a || 0; if (d < o.d1) o.d1 = d; if (d > o.d2) o.d2 = d; m.set(k, o); };
-  let tot = 0, okMap = 0, okCat = 0, okPromo = 0;
+  let tot = 0, okMap = 0, okCat = 0, okPromo = 0, exclRows = 0, exclAmt = 0;
   for (const r of (st.pos ? st.pos.rows : [])){
     const ch = r[pi('채널')], d = r[pi('날짜')], ean = r[pi('88코드')];
     const q = num(r[pi('판매수량')]), a = num(r[pi('판매금액')]);
-    tot += a || 0;
     const b = base.get(chanKey(ch) + '|' + codeKey(ean));
+    if (b && b.excl){ exclRows++; exclAmt += a || 0; continue; }
+    tot += a || 0;
     let c = null, conv = null;
     if (!b) add(noMap, chanKey(ch) + '|' + codeKey(ean), {chan: ch, ean, name: r[pi('제품명')]}, q, a, d);
     else {
@@ -106,5 +109,5 @@ function organize(st){
     rows.push([r[pi('팀')], ch, d, round || '', ean, r[pi('제품명')], q == null ? '' : q, a == null ? '' : a, asp,
       c ? c.c1 : '', c ? c.c2 : '', c ? c.c3 : '', q != null && conv ? q * conv : '']);
   }
-  return {heads: OUT_HEADS, rows, tot, okMap, okCat, okPromo, issues: {noMap, blankConv, noProd, blankCat, noPromo, noPromoChan, dup, badPromo}};
+  return {heads: OUT_HEADS, rows, tot, okMap, okCat, okPromo, exclRows, exclAmt, issues: {noMap, blankConv, noProd, blankCat, noPromo, noPromoChan, dup, badPromo}};
 }

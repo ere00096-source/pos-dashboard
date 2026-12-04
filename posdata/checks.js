@@ -45,7 +45,7 @@ function renderChecks(o, st, stats, list, note){
   stats.replaceChildren(); list.replaceChildren();
   const I = o.issues, byA = (a, b) => b.a - a.a;
   const stat = (l, v) => { const d = el('div', null, 'stat'); d.append(el('span', l), el('b', v)); return d; };
-  stats.append(stat('POS 판매금액', fmt(o.tot)), stat('기준정보 연결률', pctOf(o.okMap, o.tot)), stat('분류 연결률', pctOf(o.okCat, o.tot)), stat('행사차수 연결률', pctOf(o.okPromo, o.tot)));
+  stats.append(stat('POS 판매금액 (제외코드 뺌)', fmt(o.tot)), stat('기준정보 연결률', pctOf(o.okMap, o.tot)), stat('분류 연결률', pctOf(o.okCat, o.tot)), stat('행사차수 연결률', pctOf(o.okPromo, o.tot)));
   const missing = [!st.base && '기준정보', !st.prod && '제품기준', !st.promo && '행사차수'].filter(Boolean);
   note.textContent = missing.length ? `아직 안 올린 기준표: ${missing.join(', ')} — 올리기 전에는 해당 항목이 모두 누락으로 나와요.` : '판매금액이 큰 순서로 보여줘요. 목록마다 복사할 수 있어요.';
   const N = s => new Set(s);
