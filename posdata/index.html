@@ -268,7 +268,12 @@ function renderAlias(){
     sel.value = (st.alias || {})[tc] && posCh.includes(st.alias[tc]) ? st.alias[tc] : '';
     sel.onchange = async () => { st.alias = {...(st.alias || {})}; if (sel.value) st.alias[tc] = sel.value; else delete st.alias[tc]; await dbPut('alias', st.alias); renderOut(); };
     const ok = sel.value || auto;
-    row.append(el('b', tc), el('span', ' → '), sel, el('span', ok ? ' ✔' : ' 연결 필요', ok ? 'okc' : 'warnc'));
+    // 환산 방식: 모든 품목이 납품가인 채널 / 매익률 올린 품목만 납품가인 채널
+    const md = el('select');
+    md.append(new Option('모든 품목 환산 (없으면 소CAT 평균 · 점검)', 'all'), new Option('매익률 올린 품목만 환산', 'part'));
+    md.value = (st.marginMode || {})[tc] === 'part' ? 'part' : 'all';
+    md.onchange = async () => { st.marginMode = {...(st.marginMode || {})}; if (md.value === 'part') st.marginMode[tc] = 'part'; else delete st.marginMode[tc]; await dbPut('marginMode', st.marginMode); renderOut(); };
+    row.append(el('b', tc), el('span', ' → '), sel, el('span', ok ? ' ✔' : ' 연결 필요', ok ? 'okc' : 'warnc'), el('span', ' · 방식 '), md);
     box.append(row);
   }
 }
@@ -318,7 +323,8 @@ $('outSave').onclick = async () => {
 build();
 (async () => {
   try { st.alias = (await dbGet('alias')) || {}; } catch (e) { st.alias = {}; }
-  for (const set of SETS){ try { const r = await dbGet(set.id); if (r) st[set.id] = r; } catch (e) { console.error(e); } render(set); }
+  try { st.marginMode = (await dbGet('marginMode')) || {}; } catch (e) { st.marginMode = {}; }
+  for (const set of SETS){ try { const r = await dbGet(set.id); if (r) st[set.id] = fitCols(set, r); } catch (e) { console.error(e); } render(set); }
   renderOut();
   window.ready = true;
 })();

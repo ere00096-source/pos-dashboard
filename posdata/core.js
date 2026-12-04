@@ -12,7 +12,7 @@ const SETS = [
   {id: 'promo', title: '2. 행사차수', cols: ['년', '월', '차수', '행사시작일', '행사종료일', '행사기간', '팀', '채널', '차수(2)']},
   {id: 'pos', title: '3. POS RAW', cols: ['팀', '채널', '날짜', '88코드', '제품명', '판매수량', '판매금액'], append: true},
   {id: 'base', title: '4-1. 기준정보', cols: ['영업그룹 Name', '고객3레벨', '고객3레벨 Name', '부문', '팀', '채널', '채널2', '구분1(SAP)', '구분2(88)', 'EAN코드', 'EAN제품명', '제품코드', '제품명', '계약단가', '전환수량', '경영기획 대'], optional: ['경영기획 대']},
-  {id: 'margin', title: '4-2. 매익률 (납품가 채널)', cols: ['채널', '장려금분배구분', '판매비분배구분', '소분류', '88바코드', '88바코드명', '제품코드', '제품명', '판매가(VAT+)', '납품가', '매익률']},
+  {id: 'margin', title: '4-2. 매익률 (납품가 채널)', cols: ['채널', '88바코드', '88바코드명', '제품코드', '제품명', '판매가(VAT+)', '납품가', '매익률']},
 ];
 const SET = Object.fromEntries(SETS.map(s => [s.id, s]));
 const col = (id, name) => SET[id].cols.indexOf(name);
@@ -22,7 +22,9 @@ const DB = 'pos-data-v2', STORE = 'sets';
 const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function dbGet(k){ const d = await idb(); return new Promise((res, rej) => { const q = d.transaction(STORE).objectStore(STORE).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); }
 async function dbPut(k, v){ const d = await idb(); return new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); v == null ? t.objectStore(STORE).delete(k) : t.objectStore(STORE).put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
-async function loadAll(){ const st = {}; for (const s of SETS){ const r = await dbGet(s.id); if (r) st[s.id] = r; } st.alias = (await dbGet('alias')) || {}; return st; }
+// 예전 양식으로 저장된 자료는 열 이름으로 새 양식에 맞춰 옮김
+const fitCols = (s, r) => { if (!r.cols || r.cols.join('|') === s.cols.join('|')) return r; const ix = s.cols.map(c => r.cols.indexOf(c)); return {...r, cols: s.cols, rows: r.rows.map(x => ix.map(i => i < 0 ? '' : x[i]))}; };
+async function loadAll(){ const st = {}; for (const s of SETS){ const r = await dbGet(s.id); if (r) st[s.id] = fitCols(s, r); } st.alias = (await dbGet('alias')) || {}; st.marginMode = (await dbGet('marginMode')) || {}; return st; }
 
 // ---------- 값 다듬기 ----------
 const num = v => { const s = text(v).replace(/[,₩원\s]/g, ''); if (s === '' || s === '-') return null; const n = Number(s); return isFinite(n) ? n : null; };
@@ -74,19 +76,21 @@ function organize(st){
   for (const r of (st.prod ? st.prod.rows : [])){ const k = prodKey(r[ri('제품번호')]); if (k && !prod.has(k)) prod.set(k, {name: r[ri('제품번호 Name')], c1: r[ri('대cat')], c2: r[ri('소cat')], c3: r[ri('세분류')], tax: taxOf(r)}); }
   // 매익률: 이 표에 있는 채널은 RAW 판매금액이 납품가 기준 → 소비자 판매가로 환산
   const G = SET.margin.cols, gi = n => G.indexOf(n);
-  const margin = new Map(), marginChans = new Map(), catAvg = new Map();
+  // 채널 방식: 'all' = 모든 품목이 납품가 (없으면 소CAT 평균 · 점검), 'part' = 매익률 올린 품목만 환산
+  const margin = new Map(), marginChans = new Map(), catAvg = new Map(), partChans = new Set();
   for (const r of (st.margin ? st.margin.rows : [])){
     // 매익률 표 채널 이름 → POS RAW 채널 (화면에서 연결한 값, 없으면 이름 그대로)
     const tc = text(r[gi('채널')]), ck = chanCore((st.alias || {})[tc] || tc); if (!ck) continue;
     marginChans.set(ck, tc);
+    if ((st.marginMode || {})[tc] === 'part') partChans.add(ck);
     let m = rate(r[gi('매익률')]);
     if (m == null){ const sp = num(r[gi('판매가(VAT+)')]), dp = num(r[gi('납품가')]); if (sp && dp) m = 1 - dp * 1.1 / sp; }
     const v = {m, row: r};
     const e = codeKey(r[gi('88바코드')]), p = prodKey(r[gi('제품코드')]);
     if (e && !margin.has(ck + '|' + e)) margin.set(ck + '|' + e, v);
     if (p && !margin.has(ck + '|P' + p)) margin.set(ck + '|P' + p, v);
-    // 소CAT 평균용: 표의 소분류, 없으면 제품기준의 소cat
-    const pc = p ? prod.get(p) : null, sc = norm(text(r[gi('소분류')]) || (pc ? pc.c2 : ''));
+    // 소CAT 평균용: 제품기준의 소cat
+    const pc = p ? prod.get(p) : null, sc = norm(pc ? pc.c2 : '');
     if (m != null && m < 1 && sc){ const k2 = ck + '|' + sc, o = catAvg.get(k2) || {sum: 0, n: 0, seen: new Set()}; const id = p || e; if (!o.seen.has(id)){ o.seen.add(id); o.sum += m; o.n++; } catAvg.set(k2, o); }
   }
   const usedMarginChans = new Set();
@@ -143,8 +147,12 @@ function organize(st){
     if (marginChans.has(ck)){
       usedMarginChans.add(ck);
       let g = margin.get(ck + '|' + codeKey(ean)) || (b && b.prod ? margin.get(ck + '|P' + prodKey(b.prod)) : null);
+      const part = partChans.has(ck);
+      // 올린 품목만 환산하는 채널: 표에 없는 품목은 판매금액 그대로
+      if (part && !g){ /* amt2 = 판매금액 */ }
+      else {
       // 매익률이 없으면 같은 채널 · 같은 소CAT 품목들의 평균 매익률을 임시로 사용
-      if ((!g || g.m == null) && c && text(c.c2)){
+      if (!part && (!g || g.m == null) && c && text(c.c2)){
         const av = catAvg.get(ck + '|' + norm(c.c2));
         if (av && av.n){ g = {m: av.sum / av.n, tmp: true}; add(tmpMargin, ck + '|' + codeKey(ean), {chan: ch, ean, name: r[pi('제품명')], prod: b ? b.prod : '', cat: c.c2, m: g.m, n: av.n}, q, a, d); }
       }
@@ -154,6 +162,7 @@ function organize(st){
         amt2 = '';
         const why = !g ? '매익률 표에 없음' : g.m == null || g.m >= 1 ? '매익률 값 확인' : !c ? '제품기준에 없어 과세 · 면세 모름' : '과세면세 빈칸';
         add(noMargin, ck + '|' + codeKey(ean), {chan: ch, ean, name: r[pi('제품명')], prod: b ? b.prod : '', why}, q, a, d);
+      }
       }
     }
     const asp2 = q && amt2 !== '' ? Math.round(amt2 / q * 100) / 100 : '';
