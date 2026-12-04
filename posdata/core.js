@@ -11,7 +11,8 @@ const SETS = [
   {id: 'prod', title: '1-2. 제품기준', cols: ['제품번호', '제품번호 Name', '대cat', '소cat', '세분류', '과세면세', '과세면세(2)']},
   {id: 'promo', title: '2. 행사차수', cols: ['년', '월', '차수', '행사시작일', '행사종료일', '행사기간', '팀', '채널', '차수(2)']},
   {id: 'pos', title: '3. POS RAW', cols: ['팀', '채널', '날짜', '88코드', '제품명', '판매수량', '판매금액'], append: true},
-  {id: 'base', title: '4. 기준정보', cols: ['영업그룹 Name', '고객3레벨', '고객3레벨 Name', '부문', '팀', '채널', '채널2', '구분1(SAP)', '구분2(88)', 'EAN코드', 'EAN제품명', '제품코드', '제품명', '계약단가', '전환수량', '경영기획 대'], optional: ['경영기획 대']},
+  {id: 'base', title: '4-1. 기준정보', cols: ['영업그룹 Name', '고객3레벨', '고객3레벨 Name', '부문', '팀', '채널', '채널2', '구분1(SAP)', '구분2(88)', 'EAN코드', 'EAN제품명', '제품코드', '제품명', '계약단가', '전환수량', '경영기획 대'], optional: ['경영기획 대']},
+  {id: 'margin', title: '4-2. 매익률 (납품가 채널)', cols: ['채널', '장려금분배구분', '판매비분배구분', '소분류', '88바코드', '88바코드명', '제품코드', '제품명', '판매가(VAT+)', '납품가', '매익률']},
 ];
 const SET = Object.fromEntries(SETS.map(s => [s.id, s]));
 const col = (id, name) => SET[id].cols.indexOf(name);
@@ -29,6 +30,10 @@ const num = v => { const s = text(v).replace(/[,₩원\s]/g, ''); if (s === '' |
 const codeKey = v => { const s = text(v); const d = s.replace(/\D/g, ''); return d ? d.replace(/^0+/, '') || '0' : s.toUpperCase(); };
 const prodKey = v => { const s = text(v); return /^\d+$/.test(s) ? s.replace(/^0+/, '') || '0' : s.toUpperCase(); };
 const chanKey = v => norm(v);
+// 매익률 채널 비교용: 앞의 "C1." 같은 구분 기호는 빼고 비교
+const chanCore = v => chanKey(v).replace(/^[a-z]\d+\./, '');
+// 비율: "30%" · 30 → 0.3, 0.3 → 0.3
+const rate = v => { const s = text(v), n = num(s.replace(/%$/, '')); if (n == null) return null; return /%$/.test(s) || Math.abs(n) >= 1 ? n / 100 : n; };
 // 행사 시작·종료일: "01/14(수)", "1/14", "2026-01-14", "1월 14일" → yyyy-mm-dd (년·월 열로 연도 보정)
 function promoDate(v, year, month){
   const s = text(v);
@@ -42,7 +47,7 @@ function promoDate(v, year, month){
 }
 
 // ---------- RAW 정리 ----------
-const OUT_HEADS = ['팀', '채널', '날짜', '행사차수', '88코드', '제품명', '판매수량', '판매금액', 'ASP', '대CAT', '소CAT', '세분류', '환산수량'];
+const OUT_HEADS = ['팀', '채널', '날짜', '행사차수', '88코드', '제품명', '판매수량', '판매금액', 'ASP', '대CAT', '소CAT', '세분류', '환산 ASP', '환산수량', '환산 판매금액'];
 function organize(st){
   const P = SET.pos.cols, B = SET.base.cols, R = SET.prod.cols, M = SET.promo.cols;
   const pi = n => P.indexOf(n), bi = n => B.indexOf(n), ri = n => R.indexOf(n), mi = n => M.indexOf(n);
@@ -64,7 +69,23 @@ function organize(st){
   }
   // 제품기준: 제품번호 → 분류
   const prod = new Map();
-  for (const r of (st.prod ? st.prod.rows : [])){ const k = prodKey(r[ri('제품번호')]); if (k && !prod.has(k)) prod.set(k, {name: r[ri('제품번호 Name')], c1: r[ri('대cat')], c2: r[ri('소cat')], c3: r[ri('세분류')]}); }
+  // 과세면세: 두 번째 열(1.1 / 1) 우선, 없으면 글자(과세 → 1.1, 면세 → 1)
+  const taxOf = r => { const f = num(r[ri('과세면세(2)')]); if (f === 1 || f === 1.1) return f; const t = norm(r[ri('과세면세')]); return t.includes('면세') ? 1 : t.includes('과세') ? 1.1 : null; };
+  for (const r of (st.prod ? st.prod.rows : [])){ const k = prodKey(r[ri('제품번호')]); if (k && !prod.has(k)) prod.set(k, {name: r[ri('제품번호 Name')], c1: r[ri('대cat')], c2: r[ri('소cat')], c3: r[ri('세분류')], tax: taxOf(r)}); }
+  // 매익률: 이 표에 있는 채널은 RAW 판매금액이 납품가 기준 → 소비자 판매가로 환산
+  const G = SET.margin.cols, gi = n => G.indexOf(n);
+  const margin = new Map(), marginChans = new Map();
+  for (const r of (st.margin ? st.margin.rows : [])){
+    const ck = chanCore(r[gi('채널')]); if (!ck) continue;
+    marginChans.set(ck, r[gi('채널')]);
+    let m = rate(r[gi('매익률')]);
+    if (m == null){ const sp = num(r[gi('판매가(VAT+)')]), dp = num(r[gi('납품가')]); if (sp && dp) m = 1 - dp * 1.1 / sp; }
+    const v = {m, row: r};
+    const e = codeKey(r[gi('88바코드')]), p = prodKey(r[gi('제품코드')]);
+    if (e && !margin.has(ck + '|' + e)) margin.set(ck + '|' + e, v);
+    if (p && !margin.has(ck + '|P' + p)) margin.set(ck + '|P' + p, v);
+  }
+  const usedMarginChans = new Set();
   // 행사차수: 채널별 기간 목록
   const promo = new Map(), badPromo = [];
   for (const r of (st.promo ? st.promo.rows : [])){
@@ -85,7 +106,7 @@ function organize(st){
   for (const l of promo.values()) l.sort((a, b) => a.s < b.s ? -1 : 1);
   const findRound = (ch, d) => { const l = promo.get(chanKey(ch)); if (!l) return null; for (const x of l) if (x.s <= d && d <= x.e) return x.label; return ''; };
 
-  const rows = [], noMap = new Map(), blankConv = new Map(), noProd = new Map(), blankCat = new Map(), noPromo = new Map(), noPromoChan = new Map();
+  const rows = [], noMargin = new Map(), noMap = new Map(), blankConv = new Map(), noProd = new Map(), blankCat = new Map(), noPromo = new Map(), noPromoChan = new Map();
   const add = (m, k, init, q, a, d) => { const o = m.get(k) || {...init, rows: 0, q: 0, a: 0, d1: d, d2: d}; o.rows++; o.q += q || 0; o.a += a || 0; if (d < o.d1) o.d1 = d; if (d > o.d2) o.d2 = d; m.set(k, o); };
   let tot = 0, okMap = 0, okCat = 0, okPromo = 0, exclRows = 0, exclAmt = 0;
   for (const r of (st.pos ? st.pos.rows : [])){
@@ -112,8 +133,23 @@ function organize(st){
     else if (!round) add(noPromo, chanKey(ch) + '|' + d, {chan: ch, date: d}, q, a, d);
     else okPromo += a || 0;
     const asp = q ? Math.round(a / q * 100) / 100 : '';
+    // 환산 판매금액: 매익률 채널은 판매금액 × 과세(1.1)/면세(1) ÷ (1 − 매익률), 나머지는 판매금액 그대로
+    let amt2 = a == null ? '' : a;
+    const ck = chanCore(ch);
+    if (marginChans.has(ck)){
+      usedMarginChans.add(ck);
+      const g = margin.get(ck + '|' + codeKey(ean)) || (b && b.prod ? margin.get(ck + '|P' + prodKey(b.prod)) : null);
+      const tax = c ? c.tax : null;
+      if (g && g.m != null && g.m < 1 && tax && a != null) amt2 = Math.round(a * tax / (1 - g.m) * 100) / 100;
+      else {
+        amt2 = '';
+        const why = !g ? '매익률 표에 없음' : g.m == null || g.m >= 1 ? '매익률 값 확인' : !c ? '제품기준에 없어 과세 · 면세 모름' : '과세면세 빈칸';
+        add(noMargin, ck + '|' + codeKey(ean), {chan: ch, ean, name: r[pi('제품명')], prod: b ? b.prod : '', why}, q, a, d);
+      }
+    }
+    const asp2 = q && amt2 !== '' ? Math.round(amt2 / q * 100) / 100 : '';
     rows.push([r[pi('팀')], ch, d, round || '', ean, r[pi('제품명')], q == null ? '' : q, a == null ? '' : a, asp,
-      c ? c.c1 : '', c ? c.c2 : '', c ? c.c3 : '', q != null && conv ? q * conv : '']);
+      c ? c.c1 : '', c ? c.c2 : '', c ? c.c3 : '', asp2, q != null && conv ? q * conv : '', amt2]);
   }
-  return {heads: OUT_HEADS, rows, tot, okMap, okCat, okPromo, exclRows, exclAmt, issues: {noMap, blankConv, noProd, blankCat, noPromo, noPromoChan, dup, dupOk, badPromo}};
+  return {heads: OUT_HEADS, rows, tot, okMap, okCat, okPromo, exclRows, exclAmt, issues: {noMap, blankConv, noProd, blankCat, noPromo, noPromoChan, dup, dupOk, badPromo, noMargin, unusedMarginChans: [...marginChans].filter(([k]) => !usedMarginChans.has(k)).map(([, v]) => v)}};
 }

@@ -54,7 +54,7 @@ td.n,th.n{text-align:right}
   <div id="cards"></div>
   <div class="card" id="outCard">
     <h2>5. 정리된 RAW</h2>
-    <p class="need">POS RAW에 기준표를 붙여요. 기준정보의 제품코드나 경영기획 대 열이 "제외코드"인 품목(우리회사 제품 아님)은 빼요. 채널+88코드 → 기준정보(채널+EAN코드)의 제품코드·전환수량 → 제품기준(제품번호)의 대CAT·소CAT·세분류, 채널+날짜 → 행사차수 기간의 차수. ASP = 판매금액 ÷ 판매수량, 환산수량 = 판매수량 × 전환수량. 연결 안 된 칸은 빈칸이고, 목록은 아래 <a href="#checkCard">6. 기준정보 점검</a>에서 볼 수 있어요.</p>
+    <p class="need">POS RAW에 기준표를 붙여요. 기준정보의 제품코드나 경영기획 대 열이 "제외코드"인 품목(우리회사 제품 아님)은 빼요. 채널+88코드 → 기준정보(채널+EAN코드)의 제품코드·전환수량 → 제품기준(제품번호)의 대CAT·소CAT·세분류, 채널+날짜 → 행사차수 기간의 차수. ASP = 판매금액 ÷ 판매수량, 환산수량 = 판매수량 × 전환수량. 환산 판매금액은 매익률 표에 있는 채널(판매금액이 납품가 기준)만 판매금액 × 1.1(과세) 또는 1(면세) ÷ (1 − 매익률)로 바꾸고, 나머지 채널은 판매금액 그대로예요. 환산 ASP = 환산 판매금액 ÷ 판매수량. 연결 안 된 칸은 빈칸이고, 목록은 아래 <a href="#checkCard">6. 기준정보 점검</a>에서 볼 수 있어요.</p>
     <div class="info" id="outInfo"></div>
     <div class="info"><button class="sec" id="outSave">엑셀로 저장</button><button class="sec" id="outCopy">표 복사</button><a href="#checkCard">기준정보 점검 ↓</a><span id="outMsg"></span></div>
     <div class="tbl" id="outBox" style="max-height:420px"><table id="outTbl"></table></div>
@@ -263,7 +263,7 @@ function renderOut(){
   info.append(el('span', n ? `점검할 항목 ${fmt(n)}건 → 아래 6. 기준정보 점검에서 확인` : '점검할 항목 없음 ✔'));
   if (!st.base || !st.prod || !st.promo) info.append(el('span', `아직 안 올린 기준표: ${[!st.base && '기준정보', !st.prod && '제품기준', !st.promo && '행사차수'].filter(Boolean).join(', ')}`));
   $('outBox').classList.remove('hide');
-  const NUMC = new Set([6, 7, 8, 12]);
+  const NUMC = new Set([6, 7, 8, 12, 13, 14]);
   const hr = el('tr'); out.heads.forEach(h => hr.append(el('th', h)));
   const th = el('thead'); th.append(hr); const tb = el('tbody');
   for (const row of out.rows.slice(0, 100)){ const tr = el('tr'); row.forEach((v, i) => { const td = el('td', NUMC.has(i) && v !== '' ? Number(v).toLocaleString('ko-KR', {maximumFractionDigits: 2}) : v); if (NUMC.has(i)) td.style.textAlign = 'right'; tr.append(td); }); tb.append(tr); }
