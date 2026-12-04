@@ -76,6 +76,12 @@ function organize(st){
     if (!promo.has(k)) promo.set(k, []);
     promo.get(k).push({s, e: e < s ? s : e, label});
   }
+  // 88코드 1개에 제품코드 여러 개(공장별 코드 등): 전환수량·분류가 같으면 정상, 다르면 점검
+  const dupOk = new Map();
+  for (const [k, d] of dup){
+    const sig = x => { const c = prod.get(prodKey(x.prod)); return [num(x.conv), c ? [c.c1, c.c2, c.c3].map(text).join('|') : '?' + prodKey(x.prod)].join('#'); };
+    if (new Set(d.list.map(sig)).size === 1){ dupOk.set(k, d); dup.delete(k); }
+  }
   for (const l of promo.values()) l.sort((a, b) => a.s < b.s ? -1 : 1);
   const findRound = (ch, d) => { const l = promo.get(chanKey(ch)); if (!l) return null; for (const x of l) if (x.s <= d && d <= x.e) return x.label; return ''; };
 
@@ -109,5 +115,5 @@ function organize(st){
     rows.push([r[pi('팀')], ch, d, round || '', ean, r[pi('제품명')], q == null ? '' : q, a == null ? '' : a, asp,
       c ? c.c1 : '', c ? c.c2 : '', c ? c.c3 : '', q != null && conv ? q * conv : '']);
   }
-  return {heads: OUT_HEADS, rows, tot, okMap, okCat, okPromo, exclRows, exclAmt, issues: {noMap, blankConv, noProd, blankCat, noPromo, noPromoChan, dup, badPromo}};
+  return {heads: OUT_HEADS, rows, tot, okMap, okCat, okPromo, exclRows, exclAmt, issues: {noMap, blankConv, noProd, blankCat, noPromo, noPromoChan, dup, dupOk, badPromo}};
 }

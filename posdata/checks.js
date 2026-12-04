@@ -61,7 +61,7 @@ function renderChecks(o, st, stats, list, note){
     ['채널', ...SUM], [...I.noPromoChan.values()].sort(byA).map(x => [x.chan, ...sumCells(x)]), N([1, 2, 3]));
   section(list, '6. 행사차수 기간에 없는 날짜', '채널은 있지만 이 날짜가 어느 차수의 시작일 ~ 종료일에도 들어가지 않아요 (이어진 날짜는 한 줄로 묶음).',
     ['채널', '날짜', '행 수', '판매수량', '판매금액'], dateRuns(I.noPromo).sort(byA).map(x => [x.chan, x.d1 === x.d2 ? x.d1 : `${x.d1} ~ ${x.d2}`, x.rows, x.q, x.a]), N([2, 3, 4]));
-  section(list, '7. 기준정보 중복 (같은 채널 + EAN코드에 다른 제품코드 · 전환수량)', '정리에는 기준정보에서 먼저 나온 줄을 썼어요. 어느 쪽이 맞는지 확인해 주세요 (자동으로 지우거나 합치지 않아요).',
+  section(list, '7. 기준정보 중복 중 전환수량 · 분류가 다른 경우', `같은 채널 + EAN코드에 제품코드가 여러 개인데 전환수량이나 대CAT · 소CAT · 세분류가 달라요. 정리에는 먼저 나온 줄을 썼어요 (자동으로 지우거나 합치지 않아요). 공장별 코드처럼 전환수량 · 분류가 같은 중복 ${fmt(I.dupOk.size)}건은 정상으로 보고 목록에서 뺐어요.`,
     ['채널', 'EAN코드', '제품코드', '제품명', '전환수량', '사용'], [...I.dup.values()].flatMap(d => d.list.map((x, i) => [d.chan, d.ean, x.prod, x.name, x.conv, i ? '' : '사용 중'])), N([]), I.dup.size);
   if (I.badPromo.length) section(list, '8. 날짜를 읽지 못한 행사차수 줄', '행사시작일 · 행사종료일을 읽지 못했어요 (년 · 월 열과 01/14 같은 날짜가 필요해요).',
     SET.promo.cols, I.badPromo, N([]));
