@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>POS DATA 정리</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2433;--sub:#667085;--line:#e2e5ea;--pri:#1f5fbf;--pri-soft:#e8f0fb;--err:#b42318;--err-soft:#fdecea;--warn:#93600a;--warn-soft:#fdf3dc;--ok:#18794e;--ok-soft:#e3f5ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:0 24px;display:flex;align-items:center;height:56px}
+header h1{font-size:17px;margin:0}
+main{max-width:1180px;margin:0 auto;padding:20px 24px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.badge{font-size:11.5px;font-weight:700;border-radius:10px;padding:1px 8px}
+.badge.none{background:#eef0f3;color:var(--sub)}.badge.ok{background:var(--ok-soft);color:var(--ok)}.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.need{color:var(--sub);font-size:12.5px;margin:0 0 12px}
+.need code{background:#f2f3f5;border-radius:4px;padding:0 4px;font-size:12px}
+.inputs{display:grid;grid-template-columns:3fr 2fr;gap:12px}
+.zone{border:2px dashed #c3c9d3;border-radius:8px;padding:14px;text-align:center;color:var(--sub);cursor:pointer;min-height:72px;display:flex;flex-direction:column;justify-content:center;outline:0;font-size:12.5px}
+.zone:focus,.zone.over{border-color:var(--pri);background:var(--pri-soft);color:var(--pri)}
+.zone b{color:var(--ink);font-size:14px}
+.zone:focus b,.zone.over b{color:var(--pri)}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.msg{border-radius:6px;padding:8px 12px;margin:10px 0 0;font-size:13px}
+.msg.err{background:var(--err-soft);color:var(--err)}
+.msg.warn{background:var(--warn-soft);color:var(--warn)}
+.msg.ok{background:var(--ok-soft);color:var(--ok)}
+.info{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--sub)}
+.info b{color:var(--ink)}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:6px;max-height:220px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{padding:5px 9px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+th{background:#f6f7f9;position:sticky;top:0;font-weight:700}
+.hide{display:none!important}
+.mode{font-size:12.5px;color:var(--sub);display:flex;gap:12px;margin:0 0 10px;flex-wrap:wrap}
+.lock{font-size:12.5px;color:var(--sub);margin:0 0 14px}
+@media(max-width:800px){.inputs{grid-template-columns:1fr}main{padding:16px 16px 48px}header{padding:0 16px}}
+</style>
+</head>
+<body>
+<header><h1>POS DATA 정리</h1></header>
+<main>
+  <p class="lock">🔒 올린 자료는 이 브라우저(IndexedDB)에만 저장되고 어디로도 보내지 않아요. 각 칸에 엑셀에서 제목 행까지 복사해 붙여넣거나 파일을 끌어다 놓으세요.</p>
+  <div id="cards"></div>
+</main>
+<script src="../xlsx.full.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n || 0).toLocaleString('ko-KR');
+const text = v => v == null ? '' : String(v).replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+const norm = v => text(v).replace(/\s+/g, '').toLowerCase();
+class UserError extends Error {}
+function el(tag, content, cls){ const e = document.createElement(tag); if (content != null) e.textContent = content; if (cls) e.className = cls; return e; }
+
+// ---------- 자료 종류 ----------
+// 같은 이름이 두 번 나오는 열은 두 번째를 "이름(2)"로 저장
+const SETS = [
+  {id: 'chan', title: '1-1. 채널기준', cols: ['영업그룹 Name', '고객3레벨', '채널', '채널2']},
+  {id: 'prod', title: '1-2. 제품기준', cols: ['제품번호', '제품번호 Name', '대cat', '소cat', '세분류', '과세면세', '과세면세(2)']},
+  {id: 'promo', title: '2. 행사차수', cols: ['년', '월', '차수', '행사시작일', '행사종료일', '행사기간', '팀', '채널', '차수(2)']},
+  {id: 'pos', title: '3. POS RAW', cols: ['팀', '채널', '날짜', '88코드', '제품명', '판매수량', '판매금액'], append: true},
+  {id: 'base', title: '4. 기준정보', cols: ['영업그룹 Name', '고객3레벨', '고객3레벨 Name', '부문', '팀', '채널', '채널2', '구분1(SAP)', '구분2(88)', 'EAN코드', 'EAN제품명', '제품코드', '제품명', '계약단가', '전환수량']},
+];
+
+// ---------- 저장소 (IndexedDB) ----------
+const DB = 'pos-data-v2', STORE = 'sets';
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function dbGet(k){ const d = await idb(); return new Promise((res, rej) => { const q = d.transaction(STORE).objectStore(STORE).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); }
+async function dbPut(k, v){ const d = await idb(); return new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); v == null ? t.objectStore(STORE).delete(k) : t.objectStore(STORE).put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+const st = {};
+
+// ---------- 입력 읽기 ----------
+function parseDelimited(raw, delimiter){
+  const rows = []; let row = [], cell = '', quoted = false, started = false;
+  for (let i = 0; i < raw.length; i++){
+    const ch = raw[i];
+    if (quoted){ if (ch === '"'){ if (raw[i + 1] === '"'){ cell += '"'; i++; } else quoted = false; } else cell += ch; continue; }
+    if (ch === '"' && cell === ''){ quoted = true; started = true; }
+    else if (ch === delimiter){ row.push(cell); cell = ''; started = true; }
+    else if (ch === '\n' || ch === '\r'){ if (ch === '\r' && raw[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; started = false; }
+    else { cell += ch; started = true; }
+  }
+  if (started || cell){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function decodeBytes(buf){
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(buf).replace(/^﻿/, ''); }
+  catch { return new TextDecoder('euc-kr').decode(buf); }
+}
+const DRM_HINT = '파일을 열지 못했어요. 암호나 보안(DRM)이 걸린 파일일 수 있어요. 엑셀에서 열어 복사한 뒤 붙여넣기로 넣어 주세요.';
+async function fileSheets(file){
+  const lower = file.name.toLowerCase(), buf = await file.arrayBuffer();
+  if (/\.(csv|txt|tsv)$/.test(lower)){
+    const raw = decodeBytes(buf);
+    return [{name: file.name, rows: parseDelimited(raw, raw.split('\n', 1)[0].includes('\t') ? '\t' : ',')}];
+  }
+  if (!/\.(xlsx|xlsm|xls)$/.test(lower)) throw new UserError('xlsx, xls, csv 파일만 넣을 수 있어요.');
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (/\.(xlsx|xlsm)$/.test(lower) && !(head[0] === 0x50 && head[1] === 0x4b)) throw new UserError(DRM_HINT);
+  let wb;
+  try { wb = XLSX.read(new Uint8Array(buf), {type: 'array', dense: true, cellDates: true}); } catch { throw new UserError(DRM_HINT); }
+  return wb.SheetNames.filter(n => wb.Sheets[n] && wb.Sheets[n]['!ref']).map(n => ({name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: null, blankrows: false})}));
+}
+const pad = n => String(n).padStart(2, '0');
+// 셀 값 → 글자 (긴 바코드는 지수표기 없이, 날짜는 yyyy-mm-dd)
+function cellText(v){
+  if (v == null) return '';
+  if (v instanceof Date) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
+  if (typeof v === 'number') return Number.isInteger(v) ? v.toLocaleString('fullwide', {useGrouping: false}) : String(v);
+  return text(v);
+}
+// 제목 행 찾기 → 기준 열 순서로 정리
+function readSet(set, sheets){
+  const want = set.cols.map(norm);
+  let best = null;
+  for (const sh of sheets){
+    for (let i = 0; i < Math.min(15, sh.rows.length); i++){
+      const seen = {}, heads = (sh.rows[i] || []).map(h => { const n = norm(h); if (!n) return ''; seen[n] = (seen[n] || 0) + 1; return seen[n] > 1 ? `${n}(${seen[n]})` : n; });
+      const hit = want.filter(w => heads.includes(w)).length;
+      if (!best || hit > best.hit) best = {hit, sheet: sh, hi: i, heads};
+    }
+  }
+  if (!best || best.hit < Math.ceil(want.length / 2)) throw new UserError(`제목 행을 찾지 못했어요. 첫 줄에 ${set.cols.join(' · ')} 열이 있어야 해요.`);
+  const idx = want.map(w => best.heads.indexOf(w));
+  const missing = set.cols.filter((c, j) => idx[j] < 0);
+  const extra = best.heads.map((h, i) => h && !want.includes(h) ? text(best.sheet.rows[best.hi][i]) : '').filter(Boolean);
+  const rows = [];
+  for (let r = best.hi + 1; r < best.sheet.rows.length; r++){
+    const row = best.sheet.rows[r] || [];
+    const out = idx.map(i => i < 0 ? '' : cellText(row[i]));
+    if (out.some(Boolean)) rows.push(out);
+  }
+  if (!rows.length) throw new UserError('제목 아래에 내용이 없어요.');
+  return {rows, missing, extra, sheet: best.sheet.name};
+}
+// POS RAW 날짜 → yyyy-mm-dd
+function normDate(s){
+  let m = String(s).match(/^(\d{4})[-./년\s]*(\d{1,2})[-./월\s]*(\d{1,2})/);
+  if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m = String(s).match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  if (/^\d{5}$/.test(s)){ const d = new Date(Date.UTC(1899, 11, 30) + Number(s) * 864e5); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; }
+  return s;
+}
+
+async function take(set, getSheets, name){
+  const c = cardOf(set.id);
+  c.msg.className = 'msg hide';
+  try {
+    const sheets = await getSheets();
+    const r = readSet(set, sheets);
+    const notes = [];
+    let rows = r.rows, replaced = 0;
+    if (set.id === 'pos'){
+      const di = set.cols.indexOf('날짜'), ci = set.cols.indexOf('채널');
+      rows.forEach(x => x[di] = normDate(x[di]));
+      const bad = rows.filter(x => !/^\d{4}-\d{2}-\d{2}$/.test(x[di])).length;
+      if (bad) notes.push(`날짜를 읽지 못한 행 ${fmt(bad)}개`);
+      const old = st.pos ? st.pos.rows : [];
+      if (old.length && c.mode() === 'append'){
+        // 새로 올린 채널·날짜와 같은 기존 행은 새 자료로 바꿈
+        const keys = new Set(rows.map(x => x[ci] + '|' + x[di]));
+        const keep = old.filter(x => !keys.has(x[ci] + '|' + x[di]));
+        replaced = old.length - keep.length;
+        rows = keep.concat(rows);
+      }
+    }
+    const rec = {rows, cols: set.cols, missing: r.missing, extra: r.extra, source: name + (r.sheet && r.sheet !== name ? ` (${r.sheet})` : ''), at: new Date().toISOString(), added: r.rows.length, replaced};
+    await dbPut(set.id, rec);
+    st[set.id] = rec;
+    render(set);
+    const parts = [`${fmt(r.rows.length)}행을 읽었어요.`];
+    if (set.id === 'pos' && c.mode() === 'append') parts.push(`기존 자료에 추가했어요${replaced ? ` (같은 채널·날짜 기존 ${fmt(replaced)}행은 새 자료로 바꿈)` : ''}.`);
+    if (r.missing.length) notes.push(`없는 열: ${r.missing.join(', ')} (빈칸으로 저장)`);
+    if (r.extra.length) notes.push(`양식에 없는 열은 뺐어요: ${r.extra.join(', ')}`);
+    c.msg.textContent = parts.join(' ') + (notes.length ? ' · ' + notes.join(' · ') : '');
+    c.msg.className = 'msg ' + (r.missing.length ? 'warn' : 'ok');
+  } catch (e) {
+    if (!(e instanceof UserError)) console.error(e);
+    c.msg.textContent = e instanceof UserError ? e.message : `읽지 못했어요: ${e.message}`;
+    c.msg.className = 'msg err';
+  }
+}
+
+// ---------- 화면 ----------
+const cards = {};
+const cardOf = id => cards[id];
+function build(){
+  for (const set of SETS){
+    const card = el('div', null, 'card');
+    const h = el('h2', set.title), badge = el('span', '없음', 'badge none'); h.append(badge);
+    const need = el('p', null, 'need'); need.innerHTML = '열: ' + set.cols.map(c => `<code>${c.replace(/\(2\)$/, ' (두 번째)')}</code>`).join(' ');
+    card.append(h, need);
+    let mode = () => 'replace';
+    if (set.append){
+      const m = el('div', null, 'mode');
+      m.innerHTML = `<label><input type="radio" name="m_${set.id}" value="append" checked> 기존 자료에 추가 (같은 채널·날짜는 새 자료로 바꿈)</label><label><input type="radio" name="m_${set.id}" value="replace"> 전체 바꾸기</label>`;
+      card.append(m);
+      mode = () => m.querySelector('input:checked').value;
+    } else card.append(el('p', '다시 올리면 통째로 바뀌어요.', 'need'));
+    const inputs = el('div', null, 'inputs');
+    const paste = el('div', null, 'zone'); paste.tabIndex = 0; paste.innerHTML = '<b>여기를 클릭하고 Ctrl+V</b><span>제목 행까지 복사해 붙여넣기</span>';
+    const drop = el('div', null, 'zone'); drop.innerHTML = '<b>파일 끌어다 놓기</b><span>또는 클릭해서 선택 (xlsx, xls, csv)</span>';
+    const file = el('input'); file.type = 'file'; file.accept = '.xlsx,.xlsm,.xls,.csv,.txt,.tsv'; file.className = 'hide';
+    inputs.append(paste, drop);
+    const msg = el('p', null, 'msg hide');
+    const info = el('div', null, 'info');
+    const box = el('div', null, 'tbl hide'), tbl = el('table'); box.append(tbl);
+    card.append(inputs, file, msg, info, box);
+    $('cards').append(card);
+    paste.addEventListener('click', () => paste.focus());
+    paste.addEventListener('paste', e => { const raw = e.clipboardData.getData('text/plain'); e.preventDefault(); if (raw.trim()) take(set, async () => [{name: '붙여넣기', rows: parseDelimited(raw, '\t')}], '붙여넣기'); });
+    drop.onclick = () => file.click();
+    file.onchange = e => { const f = e.target.files[0]; if (f) take(set, () => fileSheets(f), f.name); e.target.value = ''; };
+    ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) take(set, () => fileSheets(f), f.name); });
+    cards[set.id] = {badge, msg, info, box, tbl, mode};
+  }
+}
+function render(set){
+  const c = cards[set.id], r = st[set.id];
+  c.info.replaceChildren(); c.tbl.replaceChildren();
+  c.box.classList.toggle('hide', !r);
+  if (!r){ c.badge.textContent = '없음'; c.badge.className = 'badge none'; return; }
+  c.badge.textContent = r.missing.length ? '열 확인 필요' : '저장됨'; c.badge.className = 'badge ' + (r.missing.length ? 'warn' : 'ok');
+  const at = new Date(r.at);
+  const s = el('span'); s.append(el('b', `${fmt(r.rows.length)}행`), ` · ${r.source} · ${at.getMonth() + 1}/${at.getDate()} ${pad(at.getHours())}:${pad(at.getMinutes())} 저장`);
+  c.info.append(s);
+  if (set.id === 'pos'){
+    const di = set.cols.indexOf('날짜'), ci = set.cols.indexOf('채널'), qi = set.cols.indexOf('판매수량'), ai = set.cols.indexOf('판매금액');
+    const ds = r.rows.map(x => x[di]).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+    const num = v => Number(String(v).replace(/,/g, '')) || 0;
+    c.info.append(el('span', `기간 ${ds[0] || '-'} ~ ${ds[ds.length - 1] || '-'} · 채널 ${new Set(r.rows.map(x => x[ci])).size}개 · 판매수량 ${fmt(r.rows.reduce((a, x) => a + num(x[qi]), 0))} · 판매금액 ${fmt(r.rows.reduce((a, x) => a + num(x[ai]), 0))}`));
+  }
+  const del = el('button', '지우기', 'sec');
+  del.onclick = async () => { if (!confirm(`${set.title} 자료를 지울까요?`)) return; await dbPut(set.id, null); delete st[set.id]; render(set); c.msg.className = 'msg hide'; };
+  c.info.append(del);
+  const hr = el('tr'); set.cols.forEach(h => hr.append(el('th', h)));
+  const th = el('thead'); th.append(hr); const tb = el('tbody');
+  for (const row of r.rows.slice(0, 5)){ const tr = el('tr'); row.forEach(v => tr.append(el('td', v))); tb.append(tr); }
+  c.tbl.append(th, tb);
+  if (r.rows.length > 5){ const tr = el('tr'), td = el('td', `… 미리보기는 5행까지 (전체 ${fmt(r.rows.length)}행 저장됨)`); td.colSpan = set.cols.length; td.style.color = 'var(--sub)'; tr.append(td); tb.append(tr); }
+}
+build();
+(async () => {
+  for (const set of SETS){ try { const r = await dbGet(set.id); if (r) st[set.id] = r; } catch (e) { console.error(e); } render(set); }
+  window.ready = true;
+})();
+</script>
+</body>
+</html>
