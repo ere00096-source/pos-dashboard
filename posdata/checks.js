@@ -63,8 +63,10 @@ function renderChecks(o, st, stats, list, note){
     ['채널', '날짜', '행 수', '판매수량', '판매금액'], dateRuns(I.noPromo).sort(byA).map(x => [x.chan, x.d1 === x.d2 ? x.d1 : `${x.d1} ~ ${x.d2}`, x.rows, x.q, x.a]), N([2, 3, 4]));
   section(list, '7. 기준정보 중복 중 전환수량 · 분류가 다른 경우', `같은 채널 + EAN코드에 제품코드가 여러 개인데 전환수량이나 대CAT · 소CAT · 세분류가 달라요. 정리에는 먼저 나온 줄을 썼어요 (자동으로 지우거나 합치지 않아요). 공장별 코드처럼 전환수량 · 분류가 같은 중복 ${fmt(I.dupOk.size)}건은 정상으로 보고 목록에서 뺐어요.`,
     ['채널', 'EAN코드', '제품코드', '제품명', '전환수량', '사용'], [...I.dup.values()].flatMap(d => d.list.map((x, i) => [d.chan, d.ean, x.prod, x.name, x.conv, i ? '' : '사용 중'])), N([]), I.dup.size);
-  section(list, '8. 매익률 채널인데 환산 판매금액을 못 구한 품목', '매익률 표에 있는 채널(판매금액이 납품가 기준)인데 매익률이나 과세 · 면세를 찾지 못해 환산 판매금액이 빈칸이에요. 매익률은 채널 + 88바코드, 없으면 채널 + 제품코드로 찾아요.',
+  section(list, '8. 매익률 채널인데 환산 판매금액을 못 구한 품목', '매익률 표에 있는 채널(판매금액이 납품가 기준)인데 매익률(같은 소CAT 평균도 없음)이나 과세 · 면세를 찾지 못해 환산 판매금액이 빈칸이에요. 매익률은 채널 + 88바코드, 없으면 채널 + 제품코드로 찾아요.',
     ['채널', '88코드', 'POS 제품명', '제품코드', '이유', ...SUM], [...I.noMargin.values()].sort(byA).map(x => [x.chan, x.ean, x.name, x.prod, x.why, ...sumCells(x)]), N([5, 6, 7]));
+  section(list, '8-1. 매익률을 임시로 넣은 품목 (같은 채널 · 같은 소CAT 평균)', '매익률 표에 없어서 같은 채널 · 같은 소CAT 품목들의 평균 매익률로 환산했어요. 매익률 표에 실제 값을 넣어 주세요.',
+    ['채널', '88코드', 'POS 제품명', '제품코드', '소CAT', '임시 매익률', '평균 낸 품목 수', ...SUM], [...I.tmpMargin.values()].sort(byA).map(x => [x.chan, x.ean, x.name, x.prod, x.cat, (x.m * 100).toFixed(1) + '%', x.n, ...sumCells(x)]), N([7, 8, 9]));
   if (I.unusedMarginChans.length) section(list, '9. POS RAW 채널과 연결 안 된 매익률 채널', '매익률 표의 채널 이름이 POS RAW 채널과 달라요. 4-2. 매익률 칸에서 POS 채널을 골라 연결해 주세요.',
     ['매익률 표 채널'], I.unusedMarginChans.map(x => [x]), N([]));
   if (I.badPromo.length) section(list, '10. 날짜를 읽지 못한 행사차수 줄', '행사시작일 · 행사종료일을 읽지 못했어요 (년 · 월 열과 01/14 같은 날짜가 필요해요).',

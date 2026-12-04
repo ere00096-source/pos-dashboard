@@ -74,7 +74,7 @@ function organize(st){
   for (const r of (st.prod ? st.prod.rows : [])){ const k = prodKey(r[ri('제품번호')]); if (k && !prod.has(k)) prod.set(k, {name: r[ri('제품번호 Name')], c1: r[ri('대cat')], c2: r[ri('소cat')], c3: r[ri('세분류')], tax: taxOf(r)}); }
   // 매익률: 이 표에 있는 채널은 RAW 판매금액이 납품가 기준 → 소비자 판매가로 환산
   const G = SET.margin.cols, gi = n => G.indexOf(n);
-  const margin = new Map(), marginChans = new Map();
+  const margin = new Map(), marginChans = new Map(), catAvg = new Map();
   for (const r of (st.margin ? st.margin.rows : [])){
     // 매익률 표 채널 이름 → POS RAW 채널 (화면에서 연결한 값, 없으면 이름 그대로)
     const tc = text(r[gi('채널')]), ck = chanCore((st.alias || {})[tc] || tc); if (!ck) continue;
@@ -85,6 +85,9 @@ function organize(st){
     const e = codeKey(r[gi('88바코드')]), p = prodKey(r[gi('제품코드')]);
     if (e && !margin.has(ck + '|' + e)) margin.set(ck + '|' + e, v);
     if (p && !margin.has(ck + '|P' + p)) margin.set(ck + '|P' + p, v);
+    // 소CAT 평균용: 표의 소분류, 없으면 제품기준의 소cat
+    const pc = p ? prod.get(p) : null, sc = norm(text(r[gi('소분류')]) || (pc ? pc.c2 : ''));
+    if (m != null && m < 1 && sc){ const k2 = ck + '|' + sc, o = catAvg.get(k2) || {sum: 0, n: 0, seen: new Set()}; const id = p || e; if (!o.seen.has(id)){ o.seen.add(id); o.sum += m; o.n++; } catAvg.set(k2, o); }
   }
   const usedMarginChans = new Set();
   // 행사차수: 채널별 기간 목록
@@ -107,7 +110,7 @@ function organize(st){
   for (const l of promo.values()) l.sort((a, b) => a.s < b.s ? -1 : 1);
   const findRound = (ch, d) => { const l = promo.get(chanKey(ch)); if (!l) return null; for (const x of l) if (x.s <= d && d <= x.e) return x.label; return ''; };
 
-  const rows = [], noMargin = new Map(), noMap = new Map(), blankConv = new Map(), noProd = new Map(), blankCat = new Map(), noPromo = new Map(), noPromoChan = new Map();
+  const rows = [], tmpMargin = new Map(), noMargin = new Map(), noMap = new Map(), blankConv = new Map(), noProd = new Map(), blankCat = new Map(), noPromo = new Map(), noPromoChan = new Map();
   const add = (m, k, init, q, a, d) => { const o = m.get(k) || {...init, rows: 0, q: 0, a: 0, d1: d, d2: d}; o.rows++; o.q += q || 0; o.a += a || 0; if (d < o.d1) o.d1 = d; if (d > o.d2) o.d2 = d; m.set(k, o); };
   let tot = 0, okMap = 0, okCat = 0, okPromo = 0, exclRows = 0, exclAmt = 0;
   for (const r of (st.pos ? st.pos.rows : [])){
@@ -139,7 +142,12 @@ function organize(st){
     const ck = chanCore(ch);
     if (marginChans.has(ck)){
       usedMarginChans.add(ck);
-      const g = margin.get(ck + '|' + codeKey(ean)) || (b && b.prod ? margin.get(ck + '|P' + prodKey(b.prod)) : null);
+      let g = margin.get(ck + '|' + codeKey(ean)) || (b && b.prod ? margin.get(ck + '|P' + prodKey(b.prod)) : null);
+      // 매익률이 없으면 같은 채널 · 같은 소CAT 품목들의 평균 매익률을 임시로 사용
+      if ((!g || g.m == null) && c && text(c.c2)){
+        const av = catAvg.get(ck + '|' + norm(c.c2));
+        if (av && av.n){ g = {m: av.sum / av.n, tmp: true}; add(tmpMargin, ck + '|' + codeKey(ean), {chan: ch, ean, name: r[pi('제품명')], prod: b ? b.prod : '', cat: c.c2, m: g.m, n: av.n}, q, a, d); }
+      }
       const tax = c ? c.tax : null;
       if (g && g.m != null && g.m < 1 && tax && a != null) amt2 = Math.round(a * tax / (1 - g.m) * 100) / 100;
       else {
@@ -152,5 +160,5 @@ function organize(st){
     rows.push([r[pi('팀')], ch, d, round || '', ean, r[pi('제품명')], q == null ? '' : q, a == null ? '' : a, asp,
       c ? c.c1 : '', c ? c.c2 : '', c ? c.c3 : '', asp2, q != null && conv ? q * conv : '', amt2]);
   }
-  return {heads: OUT_HEADS, rows, tot, okMap, okCat, okPromo, exclRows, exclAmt, issues: {noMap, blankConv, noProd, blankCat, noPromo, noPromoChan, dup, dupOk, badPromo, noMargin, unusedMarginChans: [...marginChans].filter(([k]) => !usedMarginChans.has(k)).map(([, v]) => v)}};
+  return {heads: OUT_HEADS, rows, tot, okMap, okCat, okPromo, exclRows, exclAmt, issues: {noMap, blankConv, noProd, blankCat, noPromo, noPromoChan, dup, dupOk, badPromo, noMargin, tmpMargin, unusedMarginChans: [...marginChans].filter(([k]) => !usedMarginChans.has(k)).map(([, v]) => v)}};
 }
