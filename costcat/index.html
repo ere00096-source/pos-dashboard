@@ -139,7 +139,9 @@ function convert(sheets){
   const raw = sheet.rows[hi].map(text);
   const iSup = h.indexOf('공급가액'), iTax = h.indexOf('세액'), iSum = h.indexOf('합계금액'), iMemo = h.indexOf('적요');
   // 앞쪽 정보 열: 공급가액 앞까지 (빈 제목 열은 뺌)
-  const meta = []; for (let i = 0; i < iSup; i++) if (h[i]) meta.push(i);
+  // 원본에 이미 "CAT" 열이 있으면 결과에서는 빼고 새 CAT 열 하나만 둠 (CAT이 모두 0인 줄은 그 값을 씀)
+  const oldCat = h.findIndex((x, i) => i < iSup && x === 'cat');
+  const meta = []; for (let i = 0; i < iSup; i++) if (h[i] && i !== oldCat) meta.push(i);
   // CAT 열: 맨 마지막 금액·적요 열 뒤, "합계"는 뺌
   const after = Math.max(iSup, iTax, iSum, iMemo);
   const cats = [], totalCol = h.findIndex((x, i) => i > after && x === '합계');
@@ -172,7 +174,8 @@ function convert(sheets){
     if (Math.abs(sup + tax - sum) >= 1) warnings.push(`${label}: 공급가액 + 세액 ${fmt(sup + tax)} ≠ 합계금액 ${fmt(sum)}`);
     const nz = cats.map((i, k) => [raw[i], vals[k]]).filter(([, v]) => v !== 0);
     if (!nz.length){
-      if (sup || tax){ rows.push([...base, '(CAT 없음)', sup, tax, sup + tax, memo]); warnings.push(`${label}: CAT 금액이 모두 0이라 "(CAT 없음)"으로 한 줄 남겼어요.`); addCat(catTot, '(CAT 없음)', sup, tax); }
+      const oc = oldCat >= 0 ? text(row[oldCat]) : '', nc = oc || '(CAT 없음)';
+      if (sup || tax){ rows.push([...base, nc, sup, tax, sup + tax, memo]); if (!oc) warnings.push(`${label}: CAT 금액이 모두 0이라 "(CAT 없음)"으로 한 줄 남겼어요.`); addCat(catTot, nc, sup, tax); }
       continue;
     }
     // 세액은 CAT 금액 비율로 나누고, 원 단위 끝수는 마지막 CAT에 맞춤
