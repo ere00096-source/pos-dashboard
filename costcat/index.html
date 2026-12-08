@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>비용 CAT 세로 변환</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2433;--sub:#667085;--line:#e2e5ea;--pri:#1f5fbf;--pri-soft:#e8f0fb;--err:#b42318;--err-soft:#fdecea;--warn:#93600a;--warn-soft:#fdf3dc;--ok:#18794e;--ok-soft:#e3f5ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:0 24px;display:flex;align-items:center;height:56px}
+header h1{font-size:17px;margin:0}
+main{max-width:1180px;margin:0 auto;padding:20px 24px 60px}
+.notice{color:var(--sub);font-size:13px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px}
+.need{color:var(--sub);font-size:13px;margin:0 0 14px}
+.inputs{display:grid;grid-template-columns:3fr 2fr;gap:14px}
+.zone{border:2px dashed #c3c9d3;border-radius:8px;padding:26px 16px;text-align:center;color:var(--sub);cursor:pointer;min-height:120px;display:flex;flex-direction:column;justify-content:center;outline:0}
+.zone:focus,.zone.over{border-color:var(--pri);background:var(--pri-soft);color:var(--pri)}
+.zone b{color:var(--ink);font-size:15px}
+.zone:focus b,.zone.over b{color:var(--pri)}
+button.main{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:9px 18px;font:inherit;font-weight:700;cursor:pointer}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:9px 16px;font:inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.stat span{color:var(--sub);font-size:12px;display:block}
+.stat b{font-size:19px}
+.msg{border-radius:6px;padding:10px 12px;margin:0 0 10px;font-size:13px}
+.msg.err{background:var(--err-soft);color:var(--err)}
+.msg.warn{background:var(--warn-soft);color:var(--warn)}
+.msg.ok{background:var(--ok-soft);color:var(--ok)}
+.msg ul{margin:4px 0 0;padding-left:18px}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:6px;max-height:460px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+th{background:#f6f7f9;position:sticky;top:0;font-weight:700}
+td.n,th.n{text-align:right}
+.actions{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+.hide{display:none!important}
+.sub{color:var(--sub);font-size:13px}
+@media(max-width:800px){.inputs{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:16px 16px 48px}header{padding:0 16px}}
+</style>
+</head>
+<body>
+<header><h1>비용 CAT 세로 변환</h1></header>
+<main>
+  <p class="notice">파일은 지금 쓰는 브라우저 안에서만 변환되고 어디로도 전송되지 않아요.</p>
+  <div class="card">
+    <h2>1. 자료 넣기</h2>
+    <p class="need"><b>경로구분 ~ 세금분류명 · 공급가액 · 세액 · 합계금액 · 적요</b> 뒤에 CAT 열(분유, 단백질, 우유 … 기타, 합계)이 옆으로 늘어선 표를 넣으면, CAT마다 한 줄씩 아래로 내려요.
+    결과 열은 경로구분 ~ 세금분류명 · <b>CAT</b> · 공급가액 · 세액 · 합계금액 · 적요 순서예요.
+    <b>공급가액</b> = 그 CAT 금액, <b>세액</b> = 원래 세액을 CAT 금액 비율로 나눈 값(원 단위, 끝수는 마지막 CAT에 맞춤), <b>합계금액</b> = 공급가액 + 세액. 금액이 0인 CAT과 맨 끝 "합계" 열은 줄로 만들지 않아요.</p>
+    <div class="inputs">
+      <div class="zone" id="paste" tabindex="0"><b>여기를 클릭하고 Ctrl+V</b><span>엑셀에서 제목 행까지 복사해 붙여넣기</span></div>
+      <div class="zone" id="drop"><b>엑셀 파일 끌어다 놓기</b><span>또는 클릭해서 선택 (xlsx, xls, csv)</span></div>
+    </div>
+    <input type="file" id="file" class="hide" accept=".xlsx,.xlsm,.xls,.csv,.txt,.tsv">
+    <p id="busy" class="sub hide" style="margin-top:12px">변환하는 중이에요...</p>
+    <p id="fail" class="msg err hide" style="margin-top:14px"></p>
+  </div>
+  <div class="card hide" id="result">
+    <h2>2. 변환 결과</h2>
+    <div class="stats" id="stats"></div>
+    <div id="notes"></div>
+    <div class="tbl"><table id="preview"></table></div>
+    <div class="actions">
+      <button class="main" id="save">엑셀로 저장</button>
+      <button class="sec" id="copy">표 복사 (엑셀에 붙여넣기)</button>
+      <span class="sub" id="msg"></span>
+    </div>
+  </div>
+</main>
+<script src="../xlsx.full.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const fmt = n => n == null || n === '' ? '' : Number(n).toLocaleString('ko-KR');
+const text = v => v == null ? '' : String(v).replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+const norm = v => text(v).replace(/\s+/g, '').toLowerCase();
+class UserError extends Error {}
+function el(tag, content, cls){ const e = document.createElement(tag); if (content != null) e.textContent = content; if (cls) e.className = cls; return e; }
+
+// ---------- 입력 읽기 ----------
+function parseDelimited(raw, delimiter){
+  const rows = []; let row = [], cell = '', quoted = false, started = false;
+  for (let i = 0; i < raw.length; i++){
+    const ch = raw[i];
+    if (quoted){ if (ch === '"'){ if (raw[i + 1] === '"'){ cell += '"'; i++; } else quoted = false; } else cell += ch; continue; }
+    if (ch === '"' && cell === ''){ quoted = true; started = true; }
+    else if (ch === delimiter){ row.push(cell); cell = ''; started = true; }
+    else if (ch === '\n' || ch === '\r'){ if (ch === '\r' && raw[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; started = false; }
+    else { cell += ch; started = true; }
+  }
+  if (started || cell){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function decodeBytes(buf){
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(buf).replace(/^﻿/, ''); }
+  catch { return new TextDecoder('euc-kr').decode(buf); }
+}
+const DRM_HINT = '파일을 열지 못했어요. 암호나 보안(DRM)이 걸린 파일일 수 있어요. 엑셀에서 열어 복사한 뒤 붙여넣기로 넣어 주세요.';
+async function fileSheets(file){
+  const lower = file.name.toLowerCase(), buf = await file.arrayBuffer();
+  if (/\.(csv|txt|tsv)$/.test(lower)){
+    const raw = decodeBytes(buf);
+    return [{name: file.name, rows: parseDelimited(raw, raw.split('\n', 1)[0].includes('\t') ? '\t' : ',')}];
+  }
+  if (!/\.(xlsx|xlsm|xls)$/.test(lower)) throw new UserError('xlsx, xls, csv 파일만 넣을 수 있어요.');
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (/\.(xlsx|xlsm)$/.test(lower) && !(head[0] === 0x50 && head[1] === 0x4b)) throw new UserError(DRM_HINT);
+  let wb;
+  try { wb = XLSX.read(new Uint8Array(buf), {type: 'array', dense: true}); } catch { throw new UserError(DRM_HINT); }
+  return wb.SheetNames.filter(n => wb.Sheets[n] && wb.Sheets[n]['!ref']).map(n => ({name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: null, blankrows: false})}));
+}
+function num(v){
+  if (typeof v === 'number') return v;
+  const s = text(v).replace(/[,₩\s]/g, '');
+  if (s === '' || s === '-') return 0;
+  const m = s.match(/^\((.*)\)$/); // (1,000) → -1000
+  const n = Number(m ? '-' + m[1] : s);
+  return isFinite(n) ? n : NaN;
+}
+const r0 = n => Math.round(n);
+
+// ---------- 변환 ----------
+const AMT = ['공급가액', '세액', '합계금액'];
+function findHeader(sheets){
+  for (const sh of sheets) for (let i = 0; i < Math.min(sh.rows.length, 30); i++){
+    const h = (sh.rows[i] || []).map(norm);
+    if (AMT.every(a => h.includes(a)) && h.includes('적요')) return {sheet: sh, hi: i, h};
+  }
+  throw new UserError('제목 행을 찾지 못했어요. 공급가액 · 세액 · 합계금액 · 적요 열이 있는 표를 제목 행까지 넣어 주세요.');
+}
+function convert(sheets){
+  const {sheet, hi, h} = findHeader(sheets);
+  const raw = sheet.rows[hi].map(text);
+  const iSup = h.indexOf('공급가액'), iTax = h.indexOf('세액'), iSum = h.indexOf('합계금액'), iMemo = h.indexOf('적요');
+  // 앞쪽 정보 열: 공급가액 앞까지 (빈 제목 열은 뺌)
+  const meta = []; for (let i = 0; i < iSup; i++) if (h[i]) meta.push(i);
+  // CAT 열: 맨 마지막 금액·적요 열 뒤, "합계"는 뺌
+  const after = Math.max(iSup, iTax, iSum, iMemo);
+  const cats = [], totalCol = h.findIndex((x, i) => i > after && x === '합계');
+  for (let i = after + 1; i < h.length; i++) if (h[i] && h[i] !== '합계') cats.push(i);
+  if (!cats.length) throw new UserError('적요 뒤에 CAT 열(분유, 우유 …)이 없어요.');
+  const isMonth = i => h[i] === '정산월';
+  const keep = (v, i) => {
+    if (isMonth(i) && typeof v === 'number') return v.toFixed(2); // 2026.10 → "2026.10"
+    if (typeof v === 'number' && Number.isInteger(v) && Math.abs(v) >= 1e11) return String(v);
+    return v == null ? '' : typeof v === 'string' ? text(v) : v;
+  };
+  const heads = [...meta.map(i => raw[i]), 'CAT', '공급가액', '세액', '합계금액', '적요'];
+  const rows = [], errors = [], warnings = [];
+  let srcRows = 0, src = {s: 0, t: 0, a: 0}, catTot = new Map();
+  for (let r = hi + 1; r < sheet.rows.length; r++){
+    const row = sheet.rows[r] || [];
+    if (row.every(v => text(v) === '')) continue;
+    const label = `${r + 1}행`;
+    // 중간에 제목 행이 또 나오면 건너뜀
+    if (norm(row[iSup]) === '공급가액') continue;
+    const sup = num(row[iSup]), tax = num(row[iTax]), sum = num(row[iSum]);
+    if ([sup, tax, sum].some(isNaN)){ errors.push(`${label}: 공급가액 · 세액 · 합계금액에 숫자가 아닌 값이 있어요.`); continue; }
+    const vals = cats.map(i => num(row[i]));
+    if (vals.some(isNaN)){ errors.push(`${label}: CAT 금액에 숫자가 아닌 값이 있어요 (${cats.filter((i, k) => isNaN(vals[k])).map(i => raw[i]).join(', ')}).`); continue; }
+    srcRows++; src.s += sup; src.t += tax; src.a += sum;
+    const base = meta.map(i => keep(row[i], i)), memo = keep(row[iMemo], iMemo);
+    const catSum = vals.reduce((a, b) => a + b, 0);
+    if (Math.abs(catSum - sup) >= 1) warnings.push(`${label} (${text(row[iMemo]) || '적요 없음'}): CAT 합계 ${fmt(catSum)} ≠ 공급가액 ${fmt(sup)} (차이 ${fmt(sup - catSum)})`);
+    if (totalCol >= 0 && text(row[totalCol]) !== '' && Math.abs(num(row[totalCol]) - catSum) >= 1) warnings.push(`${label}: "합계" 열 ${fmt(num(row[totalCol]))} ≠ CAT 합계 ${fmt(catSum)}`);
+    if (Math.abs(sup + tax - sum) >= 1) warnings.push(`${label}: 공급가액 + 세액 ${fmt(sup + tax)} ≠ 합계금액 ${fmt(sum)}`);
+    const nz = cats.map((i, k) => [raw[i], vals[k]]).filter(([, v]) => v !== 0);
+    if (!nz.length){
+      if (sup || tax){ rows.push([...base, '(CAT 없음)', sup, tax, sup + tax, memo]); warnings.push(`${label}: CAT 금액이 모두 0이라 "(CAT 없음)"으로 한 줄 남겼어요.`); addCat(catTot, '(CAT 없음)', sup, tax); }
+      continue;
+    }
+    // 세액은 CAT 금액 비율로 나누고, 원 단위 끝수는 마지막 CAT에 맞춤
+    let left = tax;
+    nz.forEach(([cat, v], k) => {
+      const t = k === nz.length - 1 ? left : (catSum ? r0(tax * v / catSum) : 0);
+      left -= t;
+      rows.push([...base, cat, v, t, v + t, memo]);
+      addCat(catTot, cat, v, t);
+    });
+  }
+  if (!srcRows) throw new UserError('제목 아래에 자료가 없어요.');
+  return {heads, rows, errors, warnings, srcRows, src, catTot, cats: cats.map(i => raw[i]), sheet: sheet.name};
+}
+function addCat(m, c, s, t){ const o = m.get(c) || {n: 0, s: 0, t: 0}; o.n++; o.s += s; o.t += t; m.set(c, o); }
+
+// ---------- 화면 ----------
+let result = null, sourceName = '';
+async function run(getSheets, name){
+  $('fail').classList.add('hide'); $('result').classList.add('hide'); $('busy').classList.remove('hide'); $('msg').textContent = '';
+  await new Promise(r => setTimeout(r, 30));
+  try { result = convert(await getSheets()); sourceName = name; show(); }
+  catch (e) {
+    if (!(e instanceof UserError)) console.error(e);
+    $('fail').textContent = e instanceof UserError ? e.message : `변환하지 못했어요: ${e.message}`;
+    $('fail').classList.remove('hide');
+  } finally { $('busy').classList.add('hide'); }
+}
+function show(){
+  const r = result, H = r.heads, si = H.indexOf('공급가액'), ti = H.indexOf('세액'), ai = H.indexOf('합계금액'), isN = i => i === si || i === ti || i === ai;
+  const tot = i => r.rows.reduce((s, x) => s + (Number(x[i]) || 0), 0);
+  const S = tot(si), T = tot(ti), A = tot(ai);
+  const box = (l, v) => { const d = el('div', null, 'stat'); d.append(el('span', l), el('b', v)); return d; };
+  $('stats').replaceChildren(box('원본 행', fmt(r.srcRows)), box('변환된 행', fmt(r.rows.length)), box('공급가액 합계', fmt(S)), box('세액 합계', fmt(T)));
+  const notes = $('notes'); notes.replaceChildren();
+  const same = Math.abs(S - r.src.s) < 1 && Math.abs(T - r.src.t) < 1;
+  notes.append(el('p', `원본 공급가액 ${fmt(r.src.s)} · 세액 ${fmt(r.src.t)} → 변환 결과 공급가액 ${fmt(S)} · 세액 ${fmt(T)} · 합계금액 ${fmt(A)} ${same ? '✔ 일치' : '✖ 불일치 (아래 참고 확인)'}`, `msg ${same ? 'ok' : 'err'}`));
+  notes.append(el('p', `읽은 곳: ${sourceName}${r.sheet && r.sheet !== sourceName ? ` (${r.sheet})` : ''} · CAT 열 ${r.cats.length}개: ${r.cats.join(', ')}`, 'sub'));
+  for (const [list, cls, title] of [[r.errors, 'err', '읽지 못한 행 (결과에서 빠졌어요)'], [r.warnings, 'warn', '확인해 주세요']]){
+    if (!list.length) continue;
+    const m = el('div', title, `msg ${cls}`), ul = el('ul');
+    list.slice(0, 30).forEach(t => ul.append(el('li', t)));
+    if (list.length > 30) ul.append(el('li', `외 ${list.length - 30}건`));
+    m.append(ul); notes.append(m);
+  }
+  // CAT별 합계
+  const b2 = el('div', null, 'tbl'); b2.style.margin = '0 0 12px'; b2.style.maxHeight = '260px';
+  const ct = el('table'), h2 = el('tr');
+  ['CAT', '줄 수', '공급가액', '세액', '합계금액'].forEach((h, i) => h2.append(el('th', h, i ? 'n' : '')));
+  const th2 = el('thead'); th2.append(h2); const tb2 = el('tbody');
+  const order = [...r.cats, '(CAT 없음)'];
+  [...r.catTot].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).forEach(([c, v]) => { const tr = el('tr'); tr.append(el('td', c), el('td', fmt(v.n), 'n'), el('td', fmt(v.s), 'n'), el('td', fmt(v.t), 'n'), el('td', fmt(v.s + v.t), 'n')); tb2.append(tr); });
+  ct.append(th2, tb2); b2.append(ct); notes.append(el('p', 'CAT별 합계', 'sub'), b2);
+  const t = $('preview'); t.replaceChildren();
+  const hr = el('tr'); H.forEach((h, i) => hr.append(el('th', h, isN(i) ? 'n' : '')));
+  const thead = el('thead'); thead.append(hr); const tb = el('tbody');
+  for (const row of r.rows.slice(0, 200)){ const tr = el('tr'); row.forEach((v, i) => tr.append(el('td', isN(i) ? fmt(v) : v, isN(i) ? 'n' : ''))); tb.append(tr); }
+  t.append(thead, tb);
+  if (r.rows.length > 200) notes.append(el('p', `미리보기는 200행까지예요. 저장·복사에는 ${fmt(r.rows.length)}행 모두 들어가요.`, 'sub'));
+  $('result').classList.remove('hide');
+  $('result').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function workbook(r){
+  const ws = XLSX.utils.aoa_to_sheet([r.heads, ...r.rows]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'CAT별');
+  return XLSX.write(wb, {type: 'array', bookType: 'xlsx'});
+}
+async function saveFile(name, make){
+  const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (window.showSaveFilePicker){
+    let handle = null;
+    try { handle = await window.showSaveFilePicker({suggestedName: name, types: [{description: '엑셀 파일', accept: {[type]: ['.xlsx']}}]}); }
+    catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
+    if (handle){ const w = await handle.createWritable(); await w.write(new Blob([make()], {type})); await w.close(); return 'saved'; }
+  }
+  const url = URL.createObjectURL(new Blob([make()], {type}));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return 'downloaded';
+}
+function toTsv(r){
+  const clean = v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ');
+  return [r.heads, ...r.rows].map(row => row.map(clean).join('\t')).join('\r\n') + '\r\n';
+}
+$('save').onclick = async () => {
+  if (!result) return;
+  $('save').disabled = true;
+  try {
+    const base = sourceName.replace(/\.[^.]+$/, '') || '비용';
+    const res = await saveFile(`${base}_CAT별.xlsx`, () => workbook(result));
+    $('msg').textContent = res === 'saved' ? '선택한 위치에 저장했어요.' : res === 'downloaded' ? '다운로드를 시작했어요. 받아지지 않으면 "표 복사"를 써 주세요.' : '';
+  } catch (e) { $('msg').textContent = `저장하지 못했어요: ${e.message}`; }
+  finally { $('save').disabled = false; }
+};
+$('copy').onclick = async () => {
+  if (!result) return;
+  try { await navigator.clipboard.writeText(toTsv(result)); $('msg').textContent = `${fmt(result.rows.length)}행을 복사했어요. 엑셀에서 Ctrl+V 하세요.`; }
+  catch (e) { $('msg').textContent = `복사하지 못했어요: ${e.message}`; }
+};
+$('paste').addEventListener('click', () => $('paste').focus());
+document.addEventListener('paste', e => {
+  const raw = e.clipboardData.getData('text/plain');
+  if (!raw.trim()) return;
+  e.preventDefault();
+  run(async () => [{name: '붙여넣기', rows: parseDelimited(raw, '\t')}], '붙여넣기');
+});
+const drop = $('drop');
+const takeFile = f => { if (f) run(() => fileSheets(f), f.name); };
+drop.onclick = () => $('file').click();
+$('file').onchange = e => { takeFile(e.target.files[0]); e.target.value = ''; };
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => takeFile(e.dataTransfer.files[0]));
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+</script>
+</body>
+</html>
