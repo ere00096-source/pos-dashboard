@@ -60,7 +60,8 @@ input:focus{outline:2px solid var(--pri-soft);border-color:var(--pri)}
       납품가 = 판매가 × (1 − PPM) ÷ 1.1 · 사전DC = 공장도가 − 납품가 · 광고비 = 납품가 × 광고비% · 판관비율 = 광고비 ÷ 공장도가 · 비용 = 사전DC + 광고비<br>
       유통사 이익율 = PPM + (1 − PPM) × 광고비% (분모: 판매가 ÷ 1.1)<br>
       NGM보전비용 = 판매가 ÷ 1.1 × (NGM − 유통사 이익율) → <span class="pos">+ 추가 지급</span> / <span class="neg">− 돌려받음</span><br>
-      공헌이익 = 공장도가 − 사전DC − 광고비 − 변동원가 − 물류비 · NGM 반영 후 = 공헌이익 − NGM보전비용 · 공헌이익율 = 공헌이익 ÷ 공장도가
+      공헌이익 = 공장도가 − 사전DC − 광고비 − 변동원가 − 물류비 · NGM 반영 후 = 공헌이익 − NGM보전비용 · 공헌이익율 = 공헌이익 ÷ 공장도가<br>
+      수량을 넣으면: 총 NGM보전비용 = NGM보전비용 × 수량 · 총 공헌이익 = 낱개 공헌이익 × 수량 (NGM 반영 전·후)
     </p>
   </div>
 </main>
@@ -92,10 +93,14 @@ const ROWS = [
   ['cmr', '공헌이익율 (NGM 반영 전)', 'calc', 'pct'],
   ['cm2', '공헌이익 (NGM 반영 후)', 'calc', 'amt'],
   ['cmr2', '공헌이익율 (NGM 반영 후)', 'calc', 'pct'],
+  ['qty', '수량', 'in', 'qty'],
+  ['tngmc', '총 NGM보전비용 (× 수량)', 'calc', 'amt0'],
+  ['tcm', '총 공헌이익 (NGM 반영 전)', 'calc', 'amt0'],
+  ['tcm2', '총 공헌이익 (NGM 반영 후)', 'calc', 'amt0'],
 ];
 const PCT_IN = new Set(['ppm', 'adr', 'ngm']);
 // 붙여넣기 항목명 → key (공백 무시)
-const ALIAS = {'품목': 'name', '품목명': 'name', '제품명': 'name', '공장도가': 'fp', '판매가': 'sp', '판매가(vat포함)': 'sp', 'ppm': 'ppm', 'ngm': 'ngm', '변동원가': 'vc', '원가': 'vc', '물류비': 'lc'};
+const ALIAS = {'품목': 'name', '품목명': 'name', '제품명': 'name', '공장도가': 'fp', '판매가': 'sp', '판매가(vat포함)': 'sp', 'ppm': 'ppm', 'ngm': 'ngm', '변동원가': 'vc', '원가': 'vc', '물류비': 'lc', '수량': 'qty'};
 const norm = s => String(s == null ? '' : s).replace(/\s+/g, '').toLowerCase();
 
 function parseNum(v){
@@ -112,7 +117,7 @@ function parsePct(v){
 }
 function calc(it){
   const g = k => PCT_IN.has(k) ? parsePct(it[k]) : parseNum(it[k]);
-  const fp = g('fp'), sp = g('sp'), ppm = g('ppm'), adr = g('adr'), ngm = g('ngm'), vc = g('vc'), lc = g('lc');
+  const fp = g('fp'), sp = g('sp'), ppm = g('ppm'), adr = g('adr'), ngm = g('ngm'), vc = g('vc'), lc = g('lc'), qty = g('qty');
   const ok = (...a) => a.every(x => x != null && !Number.isNaN(x));
   const o = {};
   if (ok(sp, ppm)) o.dp = sp * (1 - ppm) / 1.1;
@@ -123,12 +128,14 @@ function calc(it){
   if (ok(sp, ngm, o.rr)){ o.ngmc = sp / 1.1 * (ngm - o.rr); if (ok(fp) && fp) o.ngmr = o.ngmc / fp; }
   if (ok(o.cost, vc, lc)){ o.cm = fp - o.cost - vc - lc; if (fp) o.cmr = o.cm / fp; }
   if (ok(o.cm, o.ngmc)){ o.cm2 = o.cm - o.ngmc; if (fp) o.cmr2 = o.cm2 / fp; }
+  // 수량을 넣으면 1개 기준 금액 × 수량
+  if (ok(qty)){ if (ok(o.ngmc)) o.tngmc = o.ngmc * qty; if (ok(o.cm)) o.tcm = o.cm * qty; if (ok(o.cm2)) o.tcm2 = o.cm2 * qty; }
   const bad = Object.keys(it).filter(k => k !== 'name' && Number.isNaN(PCT_IN.has(k) ? parsePct(it[k]) : parseNum(it[k])));
   return {o, bad};
 }
 const fmtA = v => v.toLocaleString('ko-KR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
 const fmtP = (v, d) => (v * 100).toFixed(d) + '%';
-const show = (k, type, v) => v == null ? '' : type === 'amt' ? fmtA(v) : fmtP(v, type === 'pct2' ? 2 : 1);
+const show = (k, type, v) => v == null ? '' : type === 'amt' ? fmtA(v) : type === 'amt0' ? Math.round(v).toLocaleString('ko-KR') : fmtP(v, type === 'pct2' ? 2 : 1);
 
 let items = [];
 try { items = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { items = []; }
@@ -149,7 +156,7 @@ function render(){
   const res = items.map(calc);
   for (const [k, lab, kind, type] of ROWS){
     const tr = document.createElement('tr');
-    tr.className = (kind === 'calc' ? 'calc' : '') + (k === 'cmr2' || k === 'ngmc' ? ' key' : '') + (k === 'vc' || k === 'ngm' ? ' sep' : '');
+    tr.className = (kind === 'calc' ? 'calc' : '') + (k === 'cmr2' || k === 'ngmc' ? ' key' : '') + (k === 'vc' || k === 'ngm' || k === 'qty' ? ' sep' : '') + (k === 'tcm2' || k === 'tngmc' ? ' key' : '');
     tr.append(Object.assign(document.createElement('td'), {className: 'lab', textContent: lab}), Object.assign(document.createElement('td'), {className: 'kind', textContent: kind === 'in' ? '기재' : '계산'}));
     items.forEach((it, i) => {
       const td = document.createElement('td');
@@ -157,7 +164,7 @@ function render(){
         const inp = document.createElement('input');
         inp.value = it[k] == null ? '' : it[k]; inp.dataset.k = k; inp.dataset.i = i;
         if (type === 'text') inp.className = 'name';
-        inp.placeholder = type === 'text' ? '품목명' : type === 'amt' ? '0' : '0.0%';
+        inp.placeholder = type === 'text' ? '품목명' : type === 'amt' || type === 'qty' ? '0' : '0.0%';
         inp.oninput = () => { it[k] = inp.value; save(); refresh(); };
         inp.onpaste = e => pasteInto(e, i);
         td.append(inp);
@@ -183,7 +190,7 @@ function refresh(){
       const v = o[k];
       td.textContent = show(k, type, v);
       td.classList.remove('pos', 'neg');
-      if (k === 'ngmc' && v != null){ td.classList.add(v > 0.0005 ? 'pos' : v < -0.0005 ? 'neg' : 'x0'); td.textContent += v > 0.0005 ? ' 지급' : v < -0.0005 ? ' 환급' : ''; }
+      if ((k === 'ngmc' || k === 'tngmc') && v != null){ td.classList.add(v > 0.0005 ? 'pos' : v < -0.0005 ? 'neg' : 'x0'); td.textContent += v > 0.0005 ? ' 지급' : v < -0.0005 ? ' 환급' : ''; }
     }
   });
   $('msg').textContent = bads.join(' · ');
