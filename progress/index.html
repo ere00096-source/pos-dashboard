@@ -37,6 +37,7 @@ button.sec{background:#fff;color:var(--ink);border:1px solid var(--line);border-
 .day{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;background:#fafbfc}
 .day b{font-size:13px}
 .day input{width:52px;padding:3px 6px;border:1px solid var(--line);border-radius:5px;font:inherit;font-size:13px;text-align:right}
+.day .estopt{display:flex;align-items:center;gap:3px;color:var(--sub);font-size:12px;margin-left:4px}
 .day em{font-style:normal;color:var(--pri);font-weight:700;min-width:64px;text-align:right}
 .tbl{overflow:auto;border:1px solid var(--line);border-radius:6px;max-height:720px}
 table{border-collapse:collapse;width:100%;font-size:13px}
@@ -304,7 +305,28 @@ function monthRows(m = st.month, p = st.period){
   const list = [...merged.values()];
   const altCh = new Set(list.filter(i => i.alt).map(i => i.ch));
   const Z = zero();
-  return {altCh, rows: list.map(i => ({team: i.team || '-', ch: i.ch, major: i.major, minor: i.minor, sku: i.sku || '', skuName: i.skuName || '', R: (altCh.has(i.ch) ? i.alt : i.roll) || Z, A: i.act || Z}))};
+  const rows = list.map(i => ({team: i.team || '-', ch: i.ch, major: i.major, minor: i.minor, sku: i.sku || '', skuName: i.skuName || '', R: (altCh.has(i.ch) ? i.alt : i.roll) || Z, A: i.act || Z}));
+  // 예측(실적) 행이 없는 채널(예측 불가 채널): 예측 = Rolling ÷ 그 달 일수 × 타채널 실적이 있는 일수
+  const actCh = new Set(list.filter(i => i.act && MEAS.some(k => i.act[k])).map(i => i.ch));
+  // 사용자가 화면에서 체크한 채널만 (채널 이름은 이 브라우저에만 저장)
+  const opt = loadEst();
+  const noAct = channels(rows).filter(ch => !actCh.has(ch) && opt[ch] && rows.some(r => r.ch === ch && r.R.sales));
+  if (m === st.month) st.noActCh = channels(rows).filter(ch => !actCh.has(ch) && rows.some(r => r.ch === ch && r.R.sales));
+  const estCh = new Map();
+  if (noAct.length && actCh.size){
+    const dim = daysInMonth(m);
+    let days = periodEnd(src.act);
+    if (!(days >= 1 && days <= dim) && m === st.month) days = Math.max(0, ...[...actCh].map(ch => dayOf(ch) || 0));
+    // 전월 비교용(기간 없음)은 당월 기준일을 그대로 씀
+    if (!(days >= 1 && days <= dim) && m !== st.month) days = Math.min(dim, Math.max(0, ...channels(rows).filter(ch => actCh.has(ch)).map(ch => dayOf(ch) || 0)));
+    if (days >= 1 && days <= dim){
+      const f = days / dim;
+      for (const r of rows) if (noAct.includes(r.ch)) r.A = Object.fromEntries(MEAS.map(k => [k, r.R[k] * f]));
+      for (const ch of noAct) estCh.set(ch, {days, dim});
+    }
+  }
+  if (m === st.month) st.estDays = Object.fromEntries([...estCh].map(([ch, v]) => [ch, v.days]));
+  return {altCh, estCh, rows};
 }
 function sum(rows){
   const R = zero(), A = zero();
@@ -327,7 +349,9 @@ function scopeCells(tr, chLab, teamLab, span){
 }
 
 // ---------- 기준일 ----------
-const DAY_KEY = 'progress-base-day-v1';
+const DAY_KEY = 'progress-base-day-v1', EST_KEY = 'progress-est-ch-v1';
+function loadEst(){ try { return JSON.parse(localStorage.getItem(EST_KEY) || '{}') || {}; } catch { return {}; } }
+function saveEst(ch, on){ try { const d = loadEst(); if (on) d[ch] = 1; else delete d[ch]; localStorage.setItem(EST_KEY, JSON.stringify(d)); } catch {} }
 function loadDays(){ try { return JSON.parse(localStorage.getItem(DAY_KEY) || '{}') || {}; } catch { return {}; } }
 function saveDay(k, v){ try { const d = loadDays(); if (v) d[k] = v; else delete d[k]; localStorage.setItem(DAY_KEY, JSON.stringify(d)); } catch {} }
 const dayKey = ch => st.period ? `${st.month}|${st.period}|${ch}` : `${st.month}|${ch}`;
@@ -335,14 +359,16 @@ function dayOf(ch){
   const v = loadDays()[dayKey(ch)], dim = daysInMonth(st.month);
   if (v >= 1 && v <= dim) return v;
   const e = periodEnd(st.period);
-  return e >= 1 && e <= dim ? e : null;
+  if (e >= 1 && e <= dim) return e;
+  const x = (st.estDays || {})[ch];
+  return x >= 1 && x <= dim ? x : null;
 }
 function daysInMonth(m){
   const n = parseInt(m);
   if (!(n >= 1 && n <= 12)) return 30;
   return new Date(new Date().getFullYear(), n, 0).getDate();
 }
-function renderDays(rows, altCh){
+function renderDays(rows, altCh, estCh = new Map()){
   const box = $('days'); box.replaceChildren();
   const saved = loadDays(), dim = daysInMonth(st.month), mNum = parseInt(st.month);
   for (const ch of channels(rows)){
@@ -351,13 +377,23 @@ function renderDays(rows, altCh){
     inp.type = 'number'; inp.min = 1; inp.max = dim; inp.placeholder = '일';
     inp.value = dayOf(ch) || '';
     const upd = () => { const v = parseInt(inp.value); exp.textContent = v >= 1 && v <= dim ? '기대 ' + fmtPct(v / dim) : '기대 –'; };
-    inp.oninput = () => { const v = parseInt(inp.value); saveDay(key, v >= 1 && v <= dim ? v : null); upd(); renderDiag(monthRows().rows); if (st.promo) renderPromo(); };
+    inp.oninput = () => { const v = parseInt(inp.value); saveDay(key, v >= 1 && v <= dim ? v : null); upd(); if (monthRows().estCh.size) render(false); else { renderDiag(monthRows().rows); if (st.promo) renderPromo(); } };
     upd();
     lab.append(el('b', ch), el('span', (mNum ? mNum + '/' : '')), inp, el('span', '일까지'), exp);
+    // 예측(실적) 행이 없는 채널: 체크하면 예측 = Rolling ÷ 그 달 일수 × 타채널 실적 일수
+    if ((st.noActCh || []).includes(ch)){
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!loadEst()[ch];
+      cb.onchange = () => { saveEst(ch, cb.checked); render(); };
+      const cl = el('span', null, 'estopt'); cl.append(cb, el('span', '예측 없음 → Rolling 일할'));
+      lab.append(cl);
+    }
     box.append(lab);
   }
   const alts = [...altCh].sort(ko);
-  $('rollNote').textContent = alts.length ? `Rolling(변형) 사용 채널: ${alts.join(', ')} — 이 채널은 일반 Rolling 대신 Rolling(변형) 값을 Rolling으로 봐요.` : '';
+  const notes = [];
+  if (alts.length) notes.push(`Rolling(변형) 사용 채널: ${alts.join(', ')} — 이 채널은 일반 Rolling 대신 Rolling(변형) 값을 Rolling으로 봐요.`);
+  if (estCh.size) notes.push(`예측 없는 채널 (임의 계산): ${[...estCh].map(([ch, v]) => `${ch} = Rolling ÷ ${v.dim}일 × ${v.days}일`).join(', ')} — 예측(실적) 행이 없어서 타채널 실적이 있는 일수만큼 Rolling을 일할해 예측으로 봐요.`);
+  $('rollNote').textContent = notes.join(' · ');
 }
 
 // ---------- 결과뷰 1 ----------
@@ -754,9 +790,9 @@ function render(full){
   $('monthLab').classList.toggle('hide', months.length < 2);
   $('periodLab').classList.toggle('hide', periods.length < 2 && !st.period);
   $('monthBox').classList.toggle('hide', months.length < 2 && periods.length < 2 && !st.period);
-  const {rows, altCh} = monthRows();
+  const {rows, altCh, estCh} = monthRows();
   refreshFilters(rows);
-  if (full !== false) renderDays(rows, altCh);
+  if (full !== false) renderDays(rows, altCh, estCh);
   renderSummary(rows); renderDetail(rows); renderDiag(rows);
   if (st.promo) renderPromo();
 }
@@ -785,7 +821,7 @@ function checkCoverage(d){
       const l = list.filter(i => i.ch === ch);
       const hasR = l.some(i => altCh.has(ch) ? i.alt : i.roll), hasA = l.some(i => i.act);
       if (!hasR) out.push(`${m} ${ch}: Rolling 행이 없어요.`);
-      if (!hasA) out.push(`${m} ${ch}: 실적(예측) 행이 없어요.`);
+      if (!hasA) out.push(`${m} ${ch}: 실적(예측) 행이 없어요.${hasR ? ' → 기준일 칸의 "예측 없음 → Rolling 일할"을 체크하면 Rolling ÷ 그 달 일수 × 타채널 실적 일수로 임의 계산해요.' : ''}`);
     }
   }
   return out;
