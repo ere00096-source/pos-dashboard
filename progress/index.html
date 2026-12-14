@@ -116,8 +116,9 @@ tr.amt td.lab{color:var(--ink);font-weight:700}
     <div class="card">
       <h2>결과뷰 1 · 요약</h2>
       <div class="filters"><label>팀<select id="sTeam"></select></label><label>채널<select id="sCh"></select></label><button class="sec" id="copySum">전체 복사</button></div>
+      <div class="sub" id="sumMerge" style="margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center"></div>
       <div class="tbl summary"><table id="sumTable"></table></div>
-      <p class="sub" style="margin:8px 0 0">진척율 = 現 실적 ÷ Rolling. 비용율 = 비용 ÷ 총매출, 원가율 = 변동원가 ÷ 총매출, 공헌이익율 = 공헌이익 ÷ 총매출.</p>
+      <p class="sub" style="margin:8px 0 0">합쳐 볼 채널을 2곳 이상 체크하면 요약에서 한 묶음(채널 + 채널)으로 보여줘요. 진척율 = 現 실적 ÷ Rolling. 비용율 = 비용 ÷ 총매출, 원가율 = 변동원가 ÷ 총매출, 공헌이익율 = 공헌이익 ÷ 총매출.</p>
     </div>
 
     <div class="card">
@@ -407,10 +408,30 @@ function sumLines(s){
 function summaryBlocks(rows){
   const sc = scoped(rows, 'sTeam', 'sCh'), chs = channels(sc.f), blocks = [];
   if (!sc.ch && chs.length > 1) blocks.push({chLab: '전체', teamLab: sc.team || '전체', total: true, s: sum(sc.f)});
-  for (const ch of chs) blocks.push({chLab: ch, teamLab: teamOf(rows, ch), s: sum(sc.f.filter(r => r.ch === ch))});
+  // 합쳐 보기로 고른 채널(2곳 이상)은 한 묶음으로 (채널 하나를 고르면 그 채널만)
+  const mg = sc.ch ? [] : chs.filter(ch => loadMerge().includes(ch));
+  for (const ch of chs){
+    if (mg.length > 1 && mg.includes(ch)){
+      if (ch === mg[0]) blocks.push({chLab: mg.join(' + '), teamLab: [...new Set(mg.map(c => teamOf(rows, c)))].join(', '), s: sum(sc.f.filter(r => mg.includes(r.ch)))});
+      continue;
+    }
+    blocks.push({chLab: ch, teamLab: teamOf(rows, ch), s: sum(sc.f.filter(r => r.ch === ch))});
+  }
   return blocks.map(b => ({...b, lines: sumLines(b.s)}));
 }
 const summaryData = rows => { const b = summaryBlocks(rows)[0]; return b ? b.lines : sumLines(sum([])); };
+// 요약에서 합쳐 볼 채널 (이 브라우저에만 저장, 처음엔 '예측 없음 → Rolling 일할' 체크한 채널)
+const MERGE_KEY = 'progress-sum-merge-v1';
+function loadMerge(){ try { const v = localStorage.getItem(MERGE_KEY); return v == null ? Object.keys(loadEst()) : JSON.parse(v) || []; } catch { return []; } }
+function renderMerge(rows){
+  const box = $('sumMerge'); box.replaceChildren(el('span', '합쳐 볼 채널:'));
+  const cur = loadMerge();
+  for (const ch of channels(rows)){
+    const l = el('label'), cb = el('input'); cb.type = 'checkbox'; cb.checked = cur.includes(ch);
+    cb.onchange = () => { const s = new Set(loadMerge()); cb.checked ? s.add(ch) : s.delete(ch); try { localStorage.setItem(MERGE_KEY, JSON.stringify([...s])); } catch {} renderSummary(rows); };
+    l.style.cssText = 'display:flex;align-items:center;gap:3px'; l.append(cb, ch); box.append(l);
+  }
+}
 function renderSummary(rows){
   const t = $('sumTable'); t.replaceChildren();
   const thead = el('thead'), hr = el('tr');
@@ -793,7 +814,7 @@ function render(full){
   const {rows, altCh, estCh} = monthRows();
   refreshFilters(rows);
   if (full !== false) renderDays(rows, altCh, estCh);
-  renderSummary(rows); renderDetail(rows); renderDiag(rows);
+  renderMerge(rows); renderSummary(rows); renderDetail(rows); renderDiag(rows);
   if (st.promo) renderPromo();
 }
 function showInfo(){
