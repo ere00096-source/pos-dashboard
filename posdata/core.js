@@ -134,7 +134,7 @@ function organize(st){
       if (!conv || !b.prod) add(blankConv, chanKey(ch) + '|' + codeKey(ean), {chan: ch, ean, name: r[pi('제품명')], prod: b.prod, conv: b.conv}, q, a, d);
       if (b.prod){
         c = prod.get(prodKey(b.prod));
-        if (!c) add(noProd, prodKey(b.prod), {prod: b.prod, name: b.name}, q, a, d);
+        if (!c) add(noProd, prodKey(b.prod) + '|' + chanKey(ch) + '|' + codeKey(ean), {prod: b.prod, name: b.name, chan: ch, ean, posName: r[pi('제품명')]}, q, a, d);
         else if (!text(c.c1) || !text(c.c2) || !text(c.c3)) add(blankCat, prodKey(b.prod), {prod: b.prod, name: c.name, c1: c.c1, c2: c.c2, c3: c.c3}, q, a, d);
         else okCat += a || 0;
       }

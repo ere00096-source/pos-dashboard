@@ -54,7 +54,7 @@ function renderChecks(o, st, stats, list, note){
   section(list, '2. 기준정보 빈칸 (제품코드 · 전환수량)', '기준정보에는 있지만 제품코드나 전환수량이 비었거나 0이에요. 환산수량이 빈칸이 돼요.',
     ['채널', '88코드', 'POS 제품명', '제품코드', '전환수량', ...SUM], [...I.blankConv.values()].sort(byA).map(x => [x.chan, x.ean, x.name, x.prod, x.conv, ...sumCells(x)]), N([5, 6, 7]));
   section(list, '3. 제품기준에 없는 제품코드', '기준정보의 제품코드가 제품기준(제품번호)에 없어요. 대CAT · 소CAT · 세분류가 빈칸이 돼요.',
-    ['제품코드', '제품명 (기준정보)', ...SUM], [...I.noProd.values()].sort(byA).map(x => [x.prod, x.name, ...sumCells(x)]), N([2, 3, 4]));
+    ['제품코드', '제품명 (기준정보)', '팔린 채널', '88코드', 'POS 제품명', ...SUM], (() => { const v = [...I.noProd.values()], g = new Map(); v.forEach(x => g.set(x.prod, (g.get(x.prod) || 0) + x.a)); return v.sort((a, b) => g.get(b.prod) - g.get(a.prod) || String(a.prod).localeCompare(String(b.prod)) || b.a - a.a); })().map(x => [x.prod, x.name, x.chan, x.ean, x.posName, ...sumCells(x)]), N([5, 6, 7]));
   section(list, '4. 제품기준 분류 빈칸', '제품기준에 제품번호는 있지만 대cat · 소cat · 세분류 중 빈칸이 있어요.',
     ['제품번호', '제품번호 Name', '대cat', '소cat', '세분류', ...SUM], [...I.blankCat.values()].sort(byA).map(x => [x.prod, x.name, x.c1, x.c2, x.c3, ...sumCells(x)]), N([5, 6, 7]));
   section(list, '5. 행사차수가 없는 채널', '행사차수 기준표에 이 채널이 없어요.',
