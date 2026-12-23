@@ -520,9 +520,9 @@ function renderTable(){
     const Y = RES.years[key];
     if (!Y){ t.append(el('caption', `${A.view}년 실적을 아직 올리지 않았어요.`)); lastTable = null; $('tblNote').textContent = ''; return; }
     A.list.sort((a, b) => Math.abs(b[key].c2 - b[key].c1) - Math.abs(a[key].c2 - a[key].c1) || b[key].g - a[key].g);
-    groupRow.push([kh.length, ''], [3, ''], [6, '비용 계'], ...ITEMS.map(([, n]) => [6, n]));
+    groupRow.push([kh.length, ''], [3, ''], [6, '비용 계'], [6, '재배분 3항목 계'], ...ITEMS.map(([, n]) => [6, n]));
     const sub = ['비용 실제', '비용 재계산', '비용 차이', '비용율 실제', '비용율 재계산', '비용율 차이(%p)'];
-    heads.push(...kh, '총매출(백만)', '납품가 추정(백만)', '납품가 비중', ...sub, ...sub, ...sub, ...sub);
+    heads.push(...kh, '총매출(백만)', '납품가 추정(백만)', '납품가 비중', ...sub, ...sub, ...sub, ...sub, ...sub);
     const line = (parts, o, isTot) => {
       const a = o[key], cells = [...parts.map(p => [p]), [fmtM(a.g), 'n bl'], [fmtM(a.w), 'n'], [isTot ? '' : fmtP(a.wsh), 'n']], raw = [...parts, a.g, a.w, isTot ? '' : (a.wsh ?? '')];
       const blk = (v1, v2) => {
@@ -531,12 +531,13 @@ function renderTable(){
         raw.push(v1, v2, v2 - v1, r1 ?? '', r2 ?? '', dp ?? '');
       };
       blk(a.c1, a.c2);
+      blk(a.i1 + a.a1 + a.f1, a.i2 + a.a2 + a.f2);
       for (const [p] of ITEMS) blk(a[p + '1'], a[p + '2']);
       return {isTot, nomap: a.nomap, miss: a.miss || new Map(), cells, raw};
     };
     rowsOut.push(line(['합계', ...Array(kh.length - 1).fill('')], A.tot, true));
     A.list.forEach(o => rowsOut.push(line(o.parts, o)));
-    $('tblNote').textContent = '재계산 = 월 · 채널별 원래 분류(26분류) 비용 합계를 기준 분류(27분류)에 속한 제품들에 납품가 추정 (순매출 − 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 납품가 추정은 재배분해도 안 바뀌어요. 유통사 분류 26 · 27 둘 다 보여요 (실제 = 원래 배부, 재계산 = 위에서 고른 분류 기준). 납품가 비중 = 같은 채널 · 같은 유통사 분류 안에서 차지하는 비중 (= 재배분 비중, 월 합산 기준). 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 세 항목 합과 다를 수 있어요. 정렬: 비용 차이 큰 순.';
+    $('tblNote').textContent = '재계산 = 월 · 채널별 원래 분류(26분류) 비용 합계를 기준 분류(27분류)에 속한 제품들에 납품가 추정 (순매출 − 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 납품가 추정은 재배분해도 안 바뀌어요. 유통사 분류 26 · 27 둘 다 보여요 (실제 = 원래 배부, 재계산 = 위에서 고른 분류 기준). 납품가 비중 = 같은 채널 · 같은 유통사 분류 안에서 차지하는 비중 (= 재배분 비중, 월 합산 기준). 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 재배분 안 하는 나머지 비용도 들어 있어요. 재배분 3항목 계 = 장려금 + 광고선전비 + 판매수수료 → 26분류 실제 합 = 27분류 재계산 합. 정렬: 비용 차이 큰 순.';
   }
   const thead = el('thead'), g = el('tr');
   groupRow.forEach(([span, label]) => { const c = el('th', label, label ? 'grp' : ''); c.colSpan = span; g.append(c); });
