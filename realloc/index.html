@@ -454,20 +454,24 @@ const rate = (c, g) => g ? c / g : null;
 
 function aggregate(){
   const view = $('view').value, lvl = $('lvl').value, byChan = $('byChan').checked, ch = $('chan').value, q = nk($('q').value);
-  const map = new Map(), tot = {y26: blank(), y27: blank()};
+  const map = new Map(), tot = {y26: blank(), y27: blank()}, den = {y26: new Map(), y27: new Map()};
+  const dkOf = r => (byChan ? chanKey(r.chan) : '') + '\u0001' + r.cat; // 납품가 비중 분모: (채널) × 유통사 분류
   for (const key of ['y26', 'y27']){
     const Y = RES.years[key]; if (!Y) continue;
     if (view !== 'cmp' && view !== key.slice(1)) continue;
     for (const r of Y.rows){
       if (ch && chanKey(r.chan) !== ch) continue;
+      const dk = dkOf(r); den[key].set(dk, (den[key].get(dk) || 0) + r.w);
       if (q && !(nk(r.name).includes(q) || nk(r.code).includes(q) || nk(r.scat).includes(q) || nk(r.bcat).includes(q))) continue;
       const parts = keyOf(r, lvl, byChan), k = parts.join('\u0001');
       let o = map.get(k); if (!o) map.set(k, o = {parts, y26: blank(), y27: blank()});
       addTo(o[key], r); addTo(tot[key], r);
+      const a = o[key]; if (a.dk === undefined) a.dk = dk; else if (a.dk !== dk) a.dk = null;
     }
   }
   let list = [...map.values()];
   if ($('onlyMoved').checked) list = list.filter(o => o.y26.moved || o.y27.moved);
+  for (const o of list) for (const key of ['y26', 'y27']){ const a = o[key], d = a.dk ? den[key].get(a.dk) : 0; a.wsh = d ? a.w / d : null; }
   return {view, lvl, byChan, list, tot};
 }
 function renderTable(){
@@ -506,11 +510,11 @@ function renderTable(){
     const Y = RES.years[key];
     if (!Y){ t.append(el('caption', `${A.view}년 실적을 아직 올리지 않았어요.`)); lastTable = null; $('tblNote').textContent = ''; return; }
     A.list.sort((a, b) => Math.abs(b[key].c2 - b[key].c1) - Math.abs(a[key].c2 - a[key].c1) || b[key].g - a[key].g);
-    groupRow.push([kh.length, ''], [2, ''], [6, '비용 계'], ...ITEMS.map(([, n]) => [6, n]));
+    groupRow.push([kh.length, ''], [3, ''], [6, '비용 계'], ...ITEMS.map(([, n]) => [6, n]));
     const sub = ['비용 실제', '비용 재계산', '비용 차이', '비용율 실제', '비용율 재계산', '비용율 차이(%p)'];
-    heads.push(...kh, '총매출(백만)', '납품가 추정(백만)', ...sub, ...sub, ...sub, ...sub);
+    heads.push(...kh, '총매출(백만)', '납품가 추정(백만)', '납품가 비중', ...sub, ...sub, ...sub, ...sub);
     const line = (parts, o, isTot) => {
-      const a = o[key], cells = [...parts.map(p => [p]), [fmtM(a.g), 'n bl'], [fmtM(a.w), 'n']], raw = [...parts, a.g, a.w];
+      const a = o[key], cells = [...parts.map(p => [p]), [fmtM(a.g), 'n bl'], [fmtM(a.w), 'n'], [isTot ? '' : fmtP(a.wsh), 'n']], raw = [...parts, a.g, a.w, isTot ? '' : (a.wsh ?? '')];
       const blk = (v1, v2) => {
         const r1 = rate(v1, a.g), r2 = rate(v2, a.g), dp = r1 != null ? r2 - r1 : null;
         cells.push([fmtM(v1), 'n bl'], [fmtM(v2), 'n'], [fmtM(v2 - v1), 'n ' + cls(v2 - v1)], [fmtP(r1), 'n'], [fmtP(r2), 'n'], [fmtPP(dp), 'n ' + cls(dp || 0)]);
@@ -522,7 +526,7 @@ function renderTable(){
     };
     rowsOut.push(line(['합계', ...Array(kh.length - 1).fill('')], A.tot, true));
     A.list.forEach(o => rowsOut.push(line(o.parts, o)));
-    $('tblNote').textContent = '재계산 = 같은 연도 · 월 · 채널 · 유통사 분류 안에서 납품가 추정 (순매출 − 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 납품가 추정은 재배분해도 안 바뀌어요. 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 세 항목 합과 다를 수 있어요. 정렬: 비용 차이 큰 순.';
+    $('tblNote').textContent = '재계산 = 같은 연도 · 월 · 채널 · 유통사 분류 안에서 납품가 추정 (순매출 − 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 납품가 추정은 재배분해도 안 바뀌어요. 납품가 비중 = 같은 채널 · 같은 유통사 분류 안에서 차지하는 비중 (= 재배분 비중, 월 합산 기준). 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 세 항목 합과 다를 수 있어요. 정렬: 비용 차이 큰 순.';
   }
   const thead = el('thead'), g = el('tr');
   groupRow.forEach(([span, label]) => { const c = el('th', label, label ? 'grp' : ''); c.colSpan = span; g.append(c); });
