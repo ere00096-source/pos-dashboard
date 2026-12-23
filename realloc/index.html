@@ -432,15 +432,16 @@ function fillChan(){
 function keyOf(r, lvl, byChan){
   const parts = [];
   if (byChan) parts.push(r.chan);
-  if (lvl === 'b') parts.push(r.bcat);
-  else if (lvl === 's') parts.push(r.bcat, r.scat);
+  if (lvl === 'b') parts.push(r.cat, r.bcat);
+  else if (lvl === 's') parts.push(r.cat, r.bcat, r.scat);
   else if (lvl === 'rc') parts.push(r.cat);
-  else parts.push(r.bcat, r.scat, r.code, r.name);
+  else parts.push(r.m ? r.m.c26 : '(기준정보 없음)', r.m ? r.m.c27 : '(기준정보 없음)', r.bcat, r.scat, r.code, r.name);
   return parts;
 }
 function keyHeads(lvl, byChan){
   const h = byChan ? ['채널'] : [];
-  if (lvl === 'b') h.push('대CAT'); else if (lvl === 's') h.push('대CAT', '소CAT'); else if (lvl === 'rc') h.push('유통사 분류'); else h.push('대CAT', '소CAT', '제품코드', '제품명');
+  const bl = {'27': '유통사 분류 (27)', '26': '유통사 분류 (26)', own: '유통사 분류 (연도별)'}[basis()];
+  if (lvl === 'b') h.push(bl, '대CAT'); else if (lvl === 's') h.push(bl, '대CAT', '소CAT'); else if (lvl === 'rc') h.push(bl); else h.push('26분류', '27분류', '대CAT', '소CAT', '제품코드', '제품명');
   return h;
 }
 const blank = () => ({g: 0, c1: 0, c2: 0, dInc: 0, dAdv: 0, dFee: 0, net: 0, net2: 0, moved: false, nomap: false, miss: null});
