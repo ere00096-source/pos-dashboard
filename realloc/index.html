@@ -75,7 +75,7 @@ details summary{cursor:pointer;font-weight:700;font-size:13.5px;margin:6px 0}
     <h2>2. 재계산 규칙</h2>
     <p class="need" style="margin:0">
       <b>장려금 · 광고선전비 · 판매수수료</b>를 기준정보의 유통사 분류(<b>26분류 / 27분류</b>)로 묶어요.
-      <b>연도 × 월 × 채널 × 분류</b> 묶음마다 비용 합계는 그대로 두고, 제품별 <b>(순매출 + 판매장려금)</b> 비중으로 다시 1/N 해요.
+      <b>연도 × 월 × 채널 × 분류</b> 묶음마다 비용 합계는 그대로 두고, 제품별 <b>납품가 추정 (순매출 − 판매장려금)</b> 비중으로 다시 1/N 해요.
       그래서 묶음 합계 · 채널 합계 · 전체 합계는 안 바뀌고 제품 사이 배분만 바뀌어요. 순매출 · 비용 · 영업이익도 바뀐 금액만큼 같이 고쳐요.
       <b>비용율 = 비용 ÷ 총매출</b> (비용 열이 없으면 장려금 + 광고선전비 + 판매수수료).
       기준정보는 실적에 나오는 채널 것만 써요 (다른 채널 줄은 무시). 수수료율표는 지금은 저장만 하고 계산에는 쓰지 않아요.
@@ -290,14 +290,16 @@ function prepYear(key, master, issues){
   const rows = [...agg.values()];
   // 부호: 장려금 · 광고 · 수수료 · 비용이 음수로 들어오는지 합계로 판단
   const sum = f => rows.reduce((s, r) => s + r[f], 0);
-  const sg = {inc: sgn(sum('inc')), adv: sgn(sum('adv')), fee: sgn(sum('fee')), cost: has('cost') ? sgn(sum('cost')) : 1};
+  // 장려금은 마이너스 금액으로 들어옴 (사용자 확인 2026-12-23) → 납품가 = 순매출 − 장려금
+  if (sum('inc') > 0) issues.push({lvl: 'warn', t: `${key === 'y26' ? '26' : '27'}년: 장려금 합계가 플러스예요. 장려금은 마이너스로 들어온다고 보고 납품가 = 순매출 − 장려금으로 계산해요. 파일 부호를 확인해 주세요.`});
+  const sg = {inc: -1, adv: sgn(sum('adv')), fee: sgn(sum('fee')), cost: has('cost') ? sgn(sum('cost')) : 1};
   for (const r of rows){
     const m = master.get(chanKey(r.chan) + '|' + r.code);
     r.m = m || null;
     r.bcat = m ? m.bcat : (r.rbcat || '(기준정보 없음)');
     r.scat = m ? m.scat : (r.rscat || '(기준정보 없음)');
     if (m && m.name && !r.name) r.name = m.name;
-    r.w = r.net + sg.inc * r.inc; // 순매출 + 판매장려금 (장려금을 양수 크기로)
+    r.w = r.net - r.inc; // 납품가 추정 = 순매출 − 판매장려금 (장려금은 마이너스 금액)
   }
   return {key, rows, sg, hasCost: has('cost'), hasOp: has('op')};
 }
@@ -325,7 +327,7 @@ function realloc(Y, issues){
       for (const r of g) r[f + '2'] = pool * r.w / W;
     }
   }
-  if (badW) issues.push({lvl: 'warn', t: `${yl}년: (순매출 + 장려금) 합계가 0 이하인 묶음 ${badW}개는 다시 나누지 않고 원래 값을 뒀어요.`});
+  if (badW) issues.push({lvl: 'warn', t: `${yl}년: 납품가 추정 (순매출 − 장려금) 합계가 0 이하인 묶음 ${badW}개는 다시 나누지 않고 원래 값을 뒀어요.`});
   const sg = Y.sg;
   for (const r of Y.rows){
     r.dInc = sg.inc * (r.inc2 - r.inc); r.dAdv = sg.adv * (r.adv2 - r.adv); r.dFee = sg.fee * (r.fee2 - r.fee); // 비용 크기(양수) 기준 증감
@@ -379,7 +381,7 @@ function renderChecks(issues, waiting){
   for (const Y of Object.values(years)){
     const yl = Y.key === 'y26' ? '26' : '27', sg = Y.sg;
     const sgText = f => sg[f] < 0 ? '음수(−)로 들어옴' : '양수로 들어옴';
-    box.append(el('p', `${yl}년: 제품 × 월 × 채널 ${fmtInt(Y.rows.length)}줄, 재배분 묶음 ${fmtInt(Y.nGroups)}개. 장려금 ${sgText('inc')}, 광고선전비 ${sgText('adv')}, 판매수수료 ${sgText('fee')}${Y.hasCost ? ', 비용 ' + sgText('cost') : ' (비용 열 없음 → 장려금 + 광고 + 수수료로 비용율 계산)'}.`, 'msg ok'));
+    box.append(el('p', `${yl}년: 제품 × 월 × 채널 ${fmtInt(Y.rows.length)}줄, 재배분 묶음 ${fmtInt(Y.nGroups)}개. 장려금은 마이너스 기준 (납품가 = 순매출 − 장려금), 광고선전비 ${sgText('adv')}, 판매수수료 ${sgText('fee')}${Y.hasCost ? ', 비용 ' + sgText('cost') : ' (비용 열 없음 → 장려금 + 광고 + 수수료로 비용율 계산)'}.`, 'msg ok'));
   }
   issues.forEach(i => box.append(el('p', i.t, 'msg ' + i.lvl)));
   // 기준정보에 없는 제품
@@ -520,7 +522,7 @@ function renderTable(){
     };
     rowsOut.push(line(['합계', ...Array(kh.length - 1).fill('')], A.tot, true));
     A.list.forEach(o => rowsOut.push(line(o.parts, o)));
-    $('tblNote').textContent = '재계산 = 같은 연도 · 월 · 채널 · 유통사 분류 안에서 (순매출 + 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 납품가 추정 = 순매출 + 장려금 (재배분 비중 기준, 재배분해도 안 바뀜). 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 세 항목 합과 다를 수 있어요. 정렬: 비용 차이 큰 순.';
+    $('tblNote').textContent = '재계산 = 같은 연도 · 월 · 채널 · 유통사 분류 안에서 납품가 추정 (순매출 − 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 납품가 추정은 재배분해도 안 바뀌어요. 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 세 항목 합과 다를 수 있어요. 정렬: 비용 차이 큰 순.';
   }
   const thead = el('thead'), g = el('tr');
   groupRow.forEach(([span, label]) => { const c = el('th', label, label ? 'grp' : ''); c.colSpan = span; g.append(c); });
@@ -555,7 +557,7 @@ function renderTable(){
 
 // ---------- 저장 ----------
 function detailRows(){
-  const out = [['연도', '월', '채널', '제품코드', '제품명', '대CAT', '소CAT', '26분류', '27분류', '적용 분류', '총매출', '순매출', '순매출(재계산)', '(순매출+장려금) 비중값',
+  const out = [['연도', '월', '채널', '제품코드', '제품명', '대CAT', '소CAT', '26분류', '27분류', '적용 분류', '총매출', '순매출', '순매출(재계산)', '납품가 추정 (순매출−장려금)',
     '판매장려금', '판매장려금(재계산)', '광고선전비', '광고선전비(재계산)', '판매수수료', '판매수수료(재계산)', '비용', '비용(재계산)', '비용율', '비용율(재계산)', '영업이익', '영업이익(재계산)']];
   for (const Y of Object.values(RES.years)) for (const r of Y.rows){
     const yl = Y.key === 'y26' ? 2026 : 2027, cs = Y.hasCost ? Y.sg.cost : 1;
