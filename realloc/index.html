@@ -74,12 +74,17 @@ details summary{cursor:pointer;font-weight:700;font-size:13.5px;margin:6px 0}
   <div class="card">
     <h2>2. 재계산 규칙</h2>
     <p class="need" style="margin:0">
-      <b>장려금</b>은 「장려금분배구분」, <b>광고선전비 · 판매수수료</b>는 「판매비분배구분」으로 묶어요 (기준정보 기준 유통사 CAT).
-      <b>연도 × 월 × 채널 × 유통사 CAT</b> 묶음마다 비용 합계는 그대로 두고, 제품별 <b>(순매출 + 판매장려금)</b> 비중으로 다시 1/N 해요.
+      <b>장려금 · 광고선전비 · 판매수수료</b>를 기준정보의 유통사 분류(<b>26분류 / 27분류</b>)로 묶어요.
+      <b>연도 × 월 × 채널 × 분류</b> 묶음마다 비용 합계는 그대로 두고, 제품별 <b>(순매출 + 판매장려금)</b> 비중으로 다시 1/N 해요.
       그래서 묶음 합계 · 채널 합계 · 전체 합계는 안 바뀌고 제품 사이 배분만 바뀌어요. 순매출 · 비용 · 영업이익도 바뀐 금액만큼 같이 고쳐요.
       <b>비용율 = 비용 ÷ 총매출</b> (비용 열이 없으면 장려금 + 광고선전비 + 판매수수료).
       기준정보는 실적에 나오는 채널 것만 써요 (다른 채널 줄은 무시). 수수료율표는 지금은 저장만 하고 계산에는 쓰지 않아요.
     </p>
+    <div class="ctrl" style="margin:12px 0 0"><label><b>재배분 기준 분류</b> <select id="basis">
+      <option value="27">26년 · 27년 모두 27분류 (올바른 기준으로 맞춤)</option>
+      <option value="own">각 연도 자기 분류 (26년 = 26분류, 27년 = 27분류)</option>
+      <option value="26">26년 · 27년 모두 26분류</option>
+    </select></label></div>
   </div>
 
   <div class="card hide" id="checkCard">
@@ -100,7 +105,7 @@ details summary{cursor:pointer;font-weight:700;font-size:13.5px;margin:6px 0}
         <option value="b">대CAT</option>
         <option value="s">소CAT</option>
         <option value="p">제품</option>
-        <option value="rc">유통사 CAT (판매비분배구분)</option>
+        <option value="rc">유통사 분류 (재배분 기준)</option>
       </select></label>
       <label>채널 <select id="chan"></select></label>
       <label><input type="checkbox" id="byChan"> 채널별로 나눠 보기</label>
@@ -157,15 +162,15 @@ const ACT_FIELDS = {
 };
 const ACT_REQ = ['code', 'gross', 'net', 'inc', 'adv', 'fee', 'month', 'chan'];
 const SPECS = {
-  master: {title: '① 기준정보', cols: '채널 · 제품코드 · 제품명 · 장려금분배구분 · 판매비분배구분 · 대CAT · 소CAT',
-    fields: {chan: ['채널'], code: ['제품코드', '제품번호'], name: ['제품명'], incCat: ['장려금분배구분'], selCat: ['판매비분배구분'], bcat: ['대CAT', '대카테고리'], scat: ['소CAT', '소카테고리']},
-    req: ['chan', 'code', 'incCat', 'selCat', 'bcat', 'scat']},
+  master: {title: '① 기준정보', cols: '제품번호 · 제품번호 Name · 대카테고리 · 소카테고리 · 채널 · 26분류 · 27분류 (26/27분류 = 유통사 배부 기준)',
+    fields: {chan: ['채널'], code: ['제품번호', '제품코드'], name: ['제품번호 Name', '제품명'], c26: ['26분류'], c27: ['27분류'], bcat: ['대카테고리', '대CAT'], scat: ['소카테고리', '소CAT']},
+    req: ['chan', 'code', 'c26', 'c27', 'bcat', 'scat']},
   rate: {title: '② 수수료율 (지금은 저장만)', cols: '채널 · 비용카테고리명 · 항목 · 수수료율',
     fields: {chan: ['채널'], cat: ['비용카테고리명'], item: ['항목'], rate: ['수수료율']}, req: ['chan', 'cat', 'rate']},
   y26: {title: '③ 26년 실적', cols: '제품번호 · 총매출 · 사전D/C · 실매출 · 매출차감-판매장려금 · 사후D/C · 순매출 · 영업비_광고선전비 · 영업비_판매수수료 · 영업이익 · 비용 · 연 · 월 · 채널 …', fields: ACT_FIELDS, req: ACT_REQ},
   y27: {title: '④ 27년 실적', cols: '26년과 같은 열 이름이면 바로 읽어요 (제품번호/제품코드, 총매출, 순매출, 판매장려금, 광고선전비, 판매수수료, 월, 채널 필수)', fields: ACT_FIELDS, req: ACT_REQ},
 };
-const FIELD_LABEL = {code: '제품번호', name: '제품명', gross: '총매출', net: '순매출', inc: '매출차감-판매장려금', adv: '영업비_광고선전비', fee: '영업비_판매수수료', month: '월', chan: '채널', incCat: '장려금분배구분', selCat: '판매비분배구분', bcat: '대CAT', scat: '소CAT', cat: '비용카테고리명', rate: '수수료율'};
+const FIELD_LABEL = {code: '제품번호', name: '제품명', gross: '총매출', net: '순매출', inc: '매출차감-판매장려금', adv: '영업비_광고선전비', fee: '영업비_판매수수료', month: '월', chan: '채널', c26: '26분류', c27: '27분류', bcat: '대CAT', scat: '소CAT', cat: '비용카테고리명', rate: '수수료율'};
 
 function locate(sheets, spec){
   let best = null;
@@ -296,21 +301,23 @@ function prepYear(key, master, issues){
   }
   return {key, rows, sg, hasCost: has('cost'), hasOp: has('op')};
 }
+const basis = () => $('basis').value;
+function catFor(m, key){ const b = basis(); return b === '26' ? m.c26 : b === '27' ? m.c27 : key === 'y26' ? m.c26 : m.c27; }
 function realloc(Y, issues){
   const yl = Y.key === 'y26' ? '26' : '27';
   const groups = new Map();
   const put = (k, r) => { let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(r); };
   for (const r of Y.rows){
     r.inc2 = r.inc; r.adv2 = r.adv; r.fee2 = r.fee;
+    r.cat = r.m ? catFor(r.m, Y.key) : '(기준정보 없음)';
     if (!r.m) continue;
-    put('i|' + r.mo + '|' + chanKey(r.chan) + '|' + nk(r.m.incCat), r);
-    put('s|' + r.mo + '|' + chanKey(r.chan) + '|' + nk(r.m.selCat), r);
+    put(r.mo + '|' + chanKey(r.chan) + '|' + nk(r.cat), r);
   }
   let badW = 0, nGroups = 0;
   for (const [k, g] of groups){
     nGroups++;
     const W = g.reduce((s, r) => s + r.w, 0);
-    const flds = k[0] === 'i' ? ['inc'] : ['adv', 'fee'];
+    const flds = ['inc', 'adv', 'fee'];
     if (g.length < 2) continue;
     if (!(W > 0)){ badW++; continue; }
     for (const f of flds){
@@ -342,9 +349,9 @@ function compute(){
   for (const r of DATA.master.rows){
     if (!actChans.has(chanKey(r.chan))) continue;
     const k = chanKey(r.chan) + '|' + codeKey(r.code);
-    const o = {chan: text(r.chan), code: codeKey(r.code), name: text(r.name), incCat: text(r.incCat) || '(빈칸)', selCat: text(r.selCat) || '(빈칸)', bcat: text(r.bcat) || '(빈칸)', scat: text(r.scat) || '(빈칸)'};
+    const o = {chan: text(r.chan), code: codeKey(r.code), name: text(r.name), c26: text(r.c26) || '(빈칸)', c27: text(r.c27) || '(빈칸)', bcat: text(r.bcat) || '(빈칸)', scat: text(r.scat) || '(빈칸)'};
     const old = master.get(k);
-    if (old){ if (old.incCat !== o.incCat || old.selCat !== o.selCat || old.bcat !== o.bcat || old.scat !== o.scat) dup.push([o.chan, o.code, o.name || old.name, `${old.incCat}/${old.selCat} ↔ ${o.incCat}/${o.selCat}`]); continue; }
+    if (old){ if (old.c26 !== o.c26 || old.c27 !== o.c27 || old.bcat !== o.bcat || old.scat !== o.scat) dup.push([o.chan, o.code, o.name || old.name, `${old.c26}/${old.c27} ↔ ${o.c26}/${o.c27}`]); continue; }
     master.set(k, o);
   }
   const years = {};
@@ -388,10 +395,17 @@ function renderChecks(issues, waiting){
     d.append(miniTable(['채널', '제품코드', '제품명', '실적 대카테고리', '실적 소카테고리', '26 총매출(백만)', '27 총매출(백만)', '비용(백만)'], rows, [5, 6, 7]));
     box.append(d);
   } else box.append(el('p', '실적의 모든 제품이 기준정보에 있어요.', 'msg ok'));
+  const chg = [...RES.master.values()].filter(m => nk(m.c26) !== nk(m.c27));
+  if (chg.length){
+    const d = el('details'); d.open = chg.length <= 30;
+    d.append(el('summary', `26분류 ≠ 27분류인 제품 ${fmtInt(chg.length)}개 (유통사 분류가 바뀐 제품)`));
+    d.append(miniTable(['채널', '제품번호', '제품명', '대카테고리', '소카테고리', '26분류', '27분류'], chg.sort((a, b) => a.chan.localeCompare(b.chan, 'ko') || a.code.localeCompare(b.code)).map(m => [m.chan, m.code, m.name, m.bcat, m.scat, m.c26, m.c27])));
+    box.append(d);
+  } else box.append(el('p', '26분류와 27분류가 다른 제품이 없어요.', 'msg warn'));
   if (dup.length){
     const d = el('details'); d.open = true;
     d.append(el('summary', `기준정보에 같은 채널 + 제품코드가 다른 CAT로 여러 번 있어요 (${dup.length}건): 첫 줄을 썼어요. 확인해 주세요`));
-    d.append(miniTable(['채널', '제품코드', '제품명', '장려금/판매비 분배구분 (첫 줄 ↔ 다른 줄)'], dup));
+    d.append(miniTable(['채널', '제품코드', '제품명', '26분류/27분류 (첫 줄 ↔ 다른 줄)'], dup));
     box.append(d);
   }
 }
@@ -420,13 +434,13 @@ function keyOf(r, lvl, byChan){
   if (byChan) parts.push(r.chan);
   if (lvl === 'b') parts.push(r.bcat);
   else if (lvl === 's') parts.push(r.bcat, r.scat);
-  else if (lvl === 'rc') parts.push(r.m ? r.m.selCat : '(기준정보 없음)');
+  else if (lvl === 'rc') parts.push(r.cat);
   else parts.push(r.bcat, r.scat, r.code, r.name);
   return parts;
 }
 function keyHeads(lvl, byChan){
   const h = byChan ? ['채널'] : [];
-  if (lvl === 'b') h.push('대CAT'); else if (lvl === 's') h.push('대CAT', '소CAT'); else if (lvl === 'rc') h.push('유통사 CAT'); else h.push('대CAT', '소CAT', '제품코드', '제품명');
+  if (lvl === 'b') h.push('대CAT'); else if (lvl === 's') h.push('대CAT', '소CAT'); else if (lvl === 'rc') h.push('유통사 분류'); else h.push('대CAT', '소CAT', '제품코드', '제품명');
   return h;
 }
 const blank = () => ({g: 0, c1: 0, c2: 0, dInc: 0, dAdv: 0, dFee: 0, net: 0, net2: 0, moved: false, nomap: false, miss: null});
@@ -480,7 +494,7 @@ function renderTable(){
     };
     rowsOut.push(line(['합계', ...Array(kh.length - 1).fill('')], A.tot, true));
     A.list.forEach(o => rowsOut.push(line(o.parts, o)));
-    $('tblNote').textContent = (hasBoth ? '' : '⚠ 26년 · 27년 실적이 모두 있어야 Gap이 나와요. ') + 'CAT 오분류 효과 = Gap 실제 − Gap 재계산 (재배분으로 사라지는 부분). 재계산 Gap이 같은 유통사 CAT 기준으로 맞춘 실질 변화예요. 정렬: 오분류 효과 큰 순.';
+    $('tblNote').textContent = (hasBoth ? '' : '⚠ 26년 · 27년 실적이 모두 있어야 Gap이 나와요. ') + 'CAT 오분류 효과 = Gap 실제 − Gap 재계산 (재배분으로 사라지는 부분). 재계산 Gap = 위에서 고른 분류 기준으로 맞춘 실질 변화예요. 정렬: 오분류 효과 큰 순.';
   } else {
     const key = 'y' + A.view;
     const Y = RES.years[key];
@@ -499,7 +513,7 @@ function renderTable(){
     };
     rowsOut.push(line(['합계', ...Array(kh.length - 1).fill('')], A.tot, true));
     A.list.forEach(o => rowsOut.push(line(o.parts, o)));
-    $('tblNote').textContent = '재계산 = 같은 연도 · 월 · 채널 · 유통사 CAT 안에서 (순매출 + 장려금) 비중으로 다시 나눈 비용. 정렬: 비용 차이 큰 순.';
+    $('tblNote').textContent = '재계산 = 같은 연도 · 월 · 채널 · 유통사 분류 안에서 (순매출 + 장려금) 비중으로 다시 나눈 비용. 정렬: 비용 차이 큰 순.';
   }
   const thead = el('thead'), g = el('tr');
   groupRow.forEach(([span, label]) => { const c = el('th', label, label ? 'grp' : ''); c.colSpan = span; g.append(c); });
@@ -534,11 +548,11 @@ function renderTable(){
 
 // ---------- 저장 ----------
 function detailRows(){
-  const out = [['연도', '월', '채널', '제품코드', '제품명', '대CAT', '소CAT', '장려금분배구분', '판매비분배구분', '총매출', '순매출', '순매출(재계산)', '(순매출+장려금) 비중값',
+  const out = [['연도', '월', '채널', '제품코드', '제품명', '대CAT', '소CAT', '26분류', '27분류', '적용 분류', '총매출', '순매출', '순매출(재계산)', '(순매출+장려금) 비중값',
     '판매장려금', '판매장려금(재계산)', '광고선전비', '광고선전비(재계산)', '판매수수료', '판매수수료(재계산)', '비용', '비용(재계산)', '비용율', '비용율(재계산)', '영업이익', '영업이익(재계산)']];
   for (const Y of Object.values(RES.years)) for (const r of Y.rows){
     const yl = Y.key === 'y26' ? 2026 : 2027, cs = Y.hasCost ? Y.sg.cost : 1;
-    out.push([yl, r.mo, r.chan, r.code, r.name, r.bcat, r.scat, r.m ? r.m.incCat : '(기준정보 없음)', r.m ? r.m.selCat : '(기준정보 없음)', r.gross, r.net, r.net2, r.w,
+    out.push([yl, r.mo, r.chan, r.code, r.name, r.bcat, r.scat, r.m ? r.m.c26 : '(기준정보 없음)', r.m ? r.m.c27 : '(기준정보 없음)', r.cat, r.gross, r.net, r.net2, r.w,
       r.inc, r.inc2, r.adv, r.adv2, r.fee, r.fee2, Y.hasCost ? r.cost : cs * r.c1, Y.hasCost ? r.cost + cs * r.dAll : r.c2, rate(r.c1, r.gross) ?? '', rate(r.c2, r.gross) ?? '',
       Y.hasOp ? r.op : '', Y.hasOp ? r.op2 : '']);
   }
@@ -575,8 +589,11 @@ let qt; $('q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeo
 
 // ---------- 시작 ----------
 buildUploads();
+try { const b = localStorage.getItem('realloc-basis'); if (b && [...$('basis').options].some(o => o.value === b)) $('basis').value = b; } catch {}
+$('basis').addEventListener('change', () => { try { localStorage.setItem('realloc-basis', basis()); } catch {} compute(); });
 (async () => {
   for (const k of Object.keys(SPECS)){ try { DATA[k] = (await dbGet(k)) || null; } catch { DATA[k] = null; } refreshState(k); }
+  if (DATA.master && !(DATA.master.fields || []).includes('c26')){ DATA.master = null; refreshState('master', '기준정보 양식이 바뀌었어요 (26분류 · 27분류). 새 양식으로 다시 올려 주세요.'); }
   compute();
 })();
 </script>
