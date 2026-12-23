@@ -446,8 +446,8 @@ function keyHeads(lvl, byChan){
   return h;
 }
 const ITEMS = [['i', '장려금'], ['a', '광고선전비'], ['f', '판매수수료']];
-const blank = () => ({g: 0, c1: 0, c2: 0, i1: 0, i2: 0, a1: 0, a2: 0, f1: 0, f2: 0, dInc: 0, dAdv: 0, dFee: 0, net: 0, net2: 0, moved: false, nomap: false, miss: null});
-function addTo(a, r){ a.g += r.gross; a.c1 += r.c1; a.c2 += r.c2; for (const [p] of ITEMS){ a[p + '1'] += r[p + '1']; a[p + '2'] += r[p + '2']; } a.dInc += r.dInc; a.dAdv += r.dAdv; a.dFee += r.dFee; a.net += r.net; a.net2 += r.net2; if (r.moved) a.moved = true; if (!r.m){ a.nomap = true; (a.miss || (a.miss = new Map())).set(chanKey(r.chan) + '|' + r.code, [r.chan, r.code, r.name]); } }
+const blank = () => ({g: 0, w: 0, c1: 0, c2: 0, i1: 0, i2: 0, a1: 0, a2: 0, f1: 0, f2: 0, dInc: 0, dAdv: 0, dFee: 0, net: 0, net2: 0, moved: false, nomap: false, miss: null});
+function addTo(a, r){ a.g += r.gross; a.w += r.w; a.c1 += r.c1; a.c2 += r.c2; for (const [p] of ITEMS){ a[p + '1'] += r[p + '1']; a[p + '2'] += r[p + '2']; } a.dInc += r.dInc; a.dAdv += r.dAdv; a.dFee += r.dFee; a.net += r.net; a.net2 += r.net2; if (r.moved) a.moved = true; if (!r.m){ a.nomap = true; (a.miss || (a.miss = new Map())).set(chanKey(r.chan) + '|' + r.code, [r.chan, r.code, r.name]); } }
 const rate = (c, g) => g ? c / g : null;
 
 function aggregate(){
@@ -481,8 +481,8 @@ function renderTable(){
     const eff = o => { const a = gap(o, 'c1'), b = gap(o, 'c2'); return a == null || b == null ? 0 : Math.abs(a - b); };
     const gap = (o, c) => { const r6 = rate(o.y26[c], o.y26.g), r7 = rate(o.y27[c], o.y27.g); return r6 == null || r7 == null ? null : r7 - r6; };
     A.list.sort((a, b) => eff(b) - eff(a) || (b.y26.g + b.y27.g) - (a.y26.g + a.y27.g));
-    groupRow.push([kh.length, ''], [3, '총매출 (백만)'], [4, '비용율 26'], [3, '비용율 27'], [3, '비용율 Gap (%p)']);
-    heads.push(...kh, '26', '27', '증감', '실제', '재계산', '차이', '', '실제', '재계산', '차이', '실제', '재계산', 'CAT 오분류 효과');
+    groupRow.push([kh.length, ''], [3, '총매출 (백만)'], [2, '납품가 추정 (백만)'], [4, '비용율 26'], [3, '비용율 27'], [3, '비용율 Gap (%p)']);
+    heads.push(...kh, '26', '27', '증감', '26', '27', '실제', '재계산', '차이', '', '실제', '재계산', '차이', '실제', '재계산', 'CAT 오분류 효과');
     const line = (parts, o, isTot) => {
       const g6 = o.y26.g, g7 = o.y27.g;
       const a6 = rate(o.y26.c1, g6), b6 = rate(o.y26.c2, g6), a7 = rate(o.y27.c1, g7), b7 = rate(o.y27.c2, g7);
@@ -490,10 +490,11 @@ function renderTable(){
       return {isTot, nomap: o.y26.nomap || o.y27.nomap, miss: new Map([...(o.y26.miss || []), ...(o.y27.miss || [])]), cells: [
         ...parts.map(p => [p]),
         [fmtM(g6), 'n bl'], [fmtM(g7), 'n'], [g6 ? fmtPP(g7 / g6 - 1).replace(/$/, '%') : '–', 'n ' + cls(g7 - g6)],
+        [fmtM(o.y26.w), 'n bl'], [fmtM(o.y27.w), 'n'],
         [fmtP(a6), 'n bl'], [fmtP(b6), 'n'], [fmtPP(b6 != null && a6 != null ? b6 - a6 : null), 'n ' + cls((b6 || 0) - (a6 || 0))], ['', ''],
         [fmtP(a7), 'n bl'], [fmtP(b7), 'n'], [fmtPP(b7 != null && a7 != null ? b7 - a7 : null), 'n ' + cls((b7 || 0) - (a7 || 0))],
         [fmtPP(ga), 'n bl ' + cls(ga)], [fmtPP(gb), 'n ' + cls(gb)], [fmtPP(ga != null && gb != null ? ga - gb : null), 'n ' + cls(ga != null && gb != null ? ga - gb : 0)],
-      ], raw: [...parts, g6, g7, g6 ? g7 / g6 - 1 : '', a6, b6, b6 != null && a6 != null ? b6 - a6 : '', '', a7, b7, b7 != null && a7 != null ? b7 - a7 : '', ga, gb, ga != null && gb != null ? ga - gb : '']};
+      ], raw: [...parts, g6, g7, g6 ? g7 / g6 - 1 : '', o.y26.w, o.y27.w, a6, b6, b6 != null && a6 != null ? b6 - a6 : '', '', a7, b7, b7 != null && a7 != null ? b7 - a7 : '', ga, gb, ga != null && gb != null ? ga - gb : '']};
     };
     rowsOut.push(line(['합계', ...Array(kh.length - 1).fill('')], A.tot, true));
     A.list.forEach(o => rowsOut.push(line(o.parts, o)));
@@ -503,11 +504,11 @@ function renderTable(){
     const Y = RES.years[key];
     if (!Y){ t.append(el('caption', `${A.view}년 실적을 아직 올리지 않았어요.`)); lastTable = null; $('tblNote').textContent = ''; return; }
     A.list.sort((a, b) => Math.abs(b[key].c2 - b[key].c1) - Math.abs(a[key].c2 - a[key].c1) || b[key].g - a[key].g);
-    groupRow.push([kh.length, ''], [1, ''], [6, '비용 계'], ...ITEMS.map(([, n]) => [6, n]));
+    groupRow.push([kh.length, ''], [2, ''], [6, '비용 계'], ...ITEMS.map(([, n]) => [6, n]));
     const sub = ['비용 실제', '비용 재계산', '비용 차이', '비용율 실제', '비용율 재계산', '비용율 차이(%p)'];
-    heads.push(...kh, '총매출(백만)', ...sub, ...sub, ...sub, ...sub);
+    heads.push(...kh, '총매출(백만)', '납품가 추정(백만)', ...sub, ...sub, ...sub, ...sub);
     const line = (parts, o, isTot) => {
-      const a = o[key], cells = [...parts.map(p => [p]), [fmtM(a.g), 'n bl']], raw = [...parts, a.g];
+      const a = o[key], cells = [...parts.map(p => [p]), [fmtM(a.g), 'n bl'], [fmtM(a.w), 'n']], raw = [...parts, a.g, a.w];
       const blk = (v1, v2) => {
         const r1 = rate(v1, a.g), r2 = rate(v2, a.g), dp = r1 != null ? r2 - r1 : null;
         cells.push([fmtM(v1), 'n bl'], [fmtM(v2), 'n'], [fmtM(v2 - v1), 'n ' + cls(v2 - v1)], [fmtP(r1), 'n'], [fmtP(r2), 'n'], [fmtPP(dp), 'n ' + cls(dp || 0)]);
@@ -519,7 +520,7 @@ function renderTable(){
     };
     rowsOut.push(line(['합계', ...Array(kh.length - 1).fill('')], A.tot, true));
     A.list.forEach(o => rowsOut.push(line(o.parts, o)));
-    $('tblNote').textContent = '재계산 = 같은 연도 · 월 · 채널 · 유통사 분류 안에서 (순매출 + 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 세 항목 합과 다를 수 있어요. 정렬: 비용 차이 큰 순.';
+    $('tblNote').textContent = '재계산 = 같은 연도 · 월 · 채널 · 유통사 분류 안에서 (순매출 + 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 납품가 추정 = 순매출 + 장려금 (재배분 비중 기준, 재배분해도 안 바뀜). 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 세 항목 합과 다를 수 있어요. 정렬: 비용 차이 큰 순.';
   }
   const thead = el('thead'), g = el('tr');
   groupRow.forEach(([span, label]) => { const c = el('th', label, label ? 'grp' : ''); c.colSpan = span; g.append(c); });
