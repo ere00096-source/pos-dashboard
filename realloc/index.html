@@ -61,7 +61,7 @@ details summary{cursor:pointer;font-weight:700;font-size:13.5px;margin:6px 0}
 </style>
 </head>
 <body>
-<header><h1>유통사 CAT 비용 재배분 · 26 vs 27</h1><a href="../">← POS 대시보드</a></header>
+<header><h1>유통사 CAT 비용 재배분 · 26 재계산 vs 27 계획</h1><a href="../">← POS 대시보드</a></header>
 <main>
   <p class="notice">올린 자료는 지금 쓰는 브라우저 안(IndexedDB)에만 저장되고 어디로도 전송되지 않아요.</p>
 
@@ -98,9 +98,10 @@ details summary{cursor:pointer;font-weight:700;font-size:13.5px;margin:6px 0}
     <div class="stats" id="stats"></div>
     <div class="ctrl">
       <label>보기 <select id="view">
-        <option value="cmp">26 vs 27 비교</option>
         <option value="26">26년 실제 vs 재계산</option>
-        <option value="27">27년 실제 vs 재계산</option>
+        <option value="plan">26년 재계산 vs 27년 계획</option>
+        <option value="27">27년 계획</option>
+        <option value="cmp">26 vs 27 비교 (예전 보기)</option>
       </select></label>
       <label>단위 <select id="lvl">
         <option value="b">대CAT</option>
@@ -158,10 +159,20 @@ const ACT_FIELDS = {
   gross: ['총매출'], pre1: ['매출차감-사전D/C(정상가)'], pre2: ['매출차감-사전D/C(행사가)'], real: ['실매출'],
   inc: ['매출차감-판매장려금', '판매장려금', '장려금'], post: ['매출차감-사후D/C', '사후DC', '사후D/C'], net: ['순매출'],
   adv: ['영업비_광고선전비', '광고선전비'], fee: ['영업비_판매수수료', '판매수수료'],
+  adv1: ['영업비_광고선전비-기타광고'], adv2: ['영업비_광고선전비-광고판촉비'], adv3: ['영업비_광고선전비-유통업체 광고협찬'],
+  fee1: ['영업비_판매수수료-위탁수수료-자동전표'], fee2: ['영업비_판매수수료-위탁수수료-유통업체'],
   cost: ['비용'], op: ['영업이익', '공헌이익'],
   year: ['연', '연도'], month: ['월'], chan: ['채널'], bcat: ['대카테고리', '대CAT'], scat: ['소카테고리', '소CAT'], team: ['팀'],
 };
 const ACT_REQ = ['code', 'gross', 'net', 'inc', 'adv', 'fee', 'month', 'chan'];
+// 27년 계획 양식: 연도 · 기간 · 제품CODE · 제품 · 수량 · 공장도가 · 총매출 · DC · 장려금 · 반품 · 차감 계 · 순매출 · … · 광고선전비 · 판매수수료 · 판매비 계 · 운송비제외 공헌이익 · 대/소카테고리(기획실) · 경로구분자 · 경로구분 · 팀구분 · 경로세부
+const PLAN_FIELDS = {
+  code: ['제품CODE', '제품코드', '제품번호'], name: ['제품', '제품명'], qty: ['수량'], gross: ['총매출'], net: ['순매출'], dc: ['DC'],
+  inc: ['장려금', '판매장려금'], adv: ['광고선전비'], fee: ['판매수수료'], sell: ['판매비 계'], op: ['운송비제외 공헌이익', '공헌이익'],
+  year: ['연도'], month: ['기간', '월'], bcat: ['대카테고리(기획실)', '대카테고리'], scat: ['소카테고리(기획실)', '소카테고리'],
+  ch1: ['경로세부'], ch2: ['경로구분'], ch3: ['경로구분자'], team: ['팀구분'],
+};
+const PLAN_REQ = ['code', 'gross', 'net', 'inc', 'adv', 'fee', 'month'];
 const SPECS = {
   master: {title: '① 기준정보', cols: '제품번호 · 제품번호 Name · 대카테고리 · 소카테고리 · 채널 · 26분류 · 27분류 (26/27분류 = 유통사 배부 기준)',
     fields: {chan: ['채널'], code: ['제품번호', '제품코드'], name: ['제품번호 Name', '제품명'], c26: ['26분류'], c27: ['27분류'], bcat: ['대카테고리', '대CAT'], scat: ['소카테고리', '소CAT']},
@@ -169,7 +180,7 @@ const SPECS = {
   rate: {title: '② 수수료율 (지금은 저장만)', cols: '채널 · 비용카테고리명 · 항목 · 수수료율',
     fields: {chan: ['채널'], cat: ['비용카테고리명'], item: ['항목'], rate: ['수수료율']}, req: ['chan', 'cat', 'rate']},
   y26: {title: '③ 26년 실적', cols: '제품번호 · 총매출 · 사전D/C · 실매출 · 매출차감-판매장려금 · 사후D/C · 순매출 · 영업비_광고선전비 · 영업비_판매수수료 · 영업이익 · 비용 · 연 · 월 · 채널 …', fields: ACT_FIELDS, req: ACT_REQ},
-  y27: {title: '④ 27년 실적', cols: '26년과 같은 열 이름이면 바로 읽어요 (제품번호/제품코드, 총매출, 순매출, 판매장려금, 광고선전비, 판매수수료, 월, 채널 필수)', fields: ACT_FIELDS, req: ACT_REQ},
+  y27: {title: '④ 27년 계획', cols: '연도 · 기간 · 제품CODE · 제품 · 총매출 · 장려금 · 순매출 · 광고선전비 · 판매수수료 · 운송비제외 공헌이익 · 대/소카테고리(기획실) · 경로구분자 · 경로구분 · 경로세부 …', fields: PLAN_FIELDS, req: PLAN_REQ},
 };
 const FIELD_LABEL = {code: '제품번호', name: '제품명', gross: '총매출', net: '순매출', inc: '매출차감-판매장려금', adv: '영업비_광고선전비', fee: '영업비_판매수수료', month: '월', chan: '채널', c26: '26분류', c27: '27분류', bcat: '대CAT', scat: '소CAT', cat: '비용카테고리명', rate: '수수료율'};
 
@@ -192,10 +203,11 @@ function extract(sheets, key){
     const row = sheet.rows[r] || [], o = {};
     for (const [f, j] of Object.entries(idx)) o[f] = row[j];
     if (key === 'master' || key === 'rate'){ if (!text(o.chan) && !text(o.code) && !text(o.cat)) continue; }
-    else if (!text(o.code) && !text(o.chan)) continue;
+    else if (!text(o.code) && !text(o.chan) && !text(o.ch1)) continue;
     out.push(o);
   }
   if (!out.length) throw new UserError('제목 행 아래에 자료가 없어요.');
+  if (key === 'y27' && !['ch1', 'ch2', 'ch3'].some(f => idx[f] != null)) throw new UserError('채널 열(경로세부 · 경로구분 · 경로구분자)을 찾지 못했어요.');
   return {rows: out, fields: Object.keys(idx)};
 }
 
@@ -273,36 +285,51 @@ function monthOf(v){
   const n = Number(m[2] || m[1]); return n >= 1 && n <= 12 ? n : null;
 }
 const sgn = x => x < 0 ? -1 : 1;
-const NUMS = ['qty', 'gross', 'pre1', 'pre2', 'real', 'inc', 'post', 'net', 'adv', 'fee', 'cost', 'op'];
+const NUMS = ['qty', 'dc', 'gross', 'pre1', 'pre2', 'real', 'inc', 'post', 'net', 'adv', 'fee', 'cost', 'op'];
 
-function prepYear(key, master, issues){
-  const d = DATA[key]; if (!d) return null;
-  const has = f => d.fields.includes(f);
+function prepYear(key, master, issues, srcRows){
+  const d = DATA[key]; if (!d || !srcRows) return null;
+  const has = f => d.fields.includes(f), plan = key === 'y27';
   const agg = new Map(); let badMonth = 0;
-  for (const r of d.rows){
+  // 광고선전비 · 판매수수료 세부 열: 모두 같은 비용 (사용자 확인 2026-12-24).
+  // 큰 열(영업비_광고선전비 등)이 세부 열 합계와 같으면 소계로 보고 큰 열만, 아니면 큰 열 + 세부 열을 합쳐요 (이중 합산 방지)
+  const SUBS = {adv: ['adv1', 'adv2', 'adv3'], fee: ['fee1', 'fee2']}, SUBN = {adv: '광고선전비', fee: '판매수수료'}, addSub = {};
+  if (!plan) for (const [f, subs] of Object.entries(SUBS)){
+    const hv = subs.filter(has); if (!hv.length) continue;
+    let dev = 0, tot = 0;
+    for (const r of srcRows){ const m = num(r[f]), sb = hv.reduce((t, x) => t + num(r[x]), 0); dev += Math.abs(m - sb); tot += Math.abs(m) + Math.abs(sb); }
+    const subtotal = tot > 0 && dev <= tot * 1e-4;
+    if (!subtotal) addSub[f] = hv;
+    const names = hv.map(x => SPECS.y26.fields[x][0]).join(' · ');
+    issues.push({lvl: 'ok', t: `${key === 'y26' ? '26' : '27'}년 ${SUBN[f]}: ` + (subtotal ? `「${SPECS.y26.fields[f][0]}」이 세부 열(${names}) 합계와 같아서 소계로 보고 그 열만 썼어요 (이중 합산 안 함).` : `「${SPECS.y26.fields[f][0]}」 + 세부 열(${names})을 모두 합쳐서 ${SUBN[f]}로 썼어요.`)});
+  }
+  for (const r of srcRows){
     const mo = monthOf(r.month); if (mo == null){ badMonth++; continue; }
     const ch = text(r.chan), code = codeKey(r.code), k = mo + '|' + chanKey(ch) + '|' + code;
     let a = agg.get(k);
     if (!a){ a = {yr: key, mo, chan: ch, code, name: text(r.name), rbcat: text(r.bcat), rscat: text(r.scat), n: 0}; NUMS.forEach(f => a[f] = 0); agg.set(k, a); }
-    a.n++; NUMS.forEach(f => { if (r[f] != null) a[f] += num(r[f]); });
+    a.n++; NUMS.forEach(f => { if (r[f] != null) a[f] += num(r[f]); if (addSub[f]) for (const x of addSub[f]) a[f] += num(r[x]); });
     if (!a.name && r.name) a.name = text(r.name);
   }
-  if (badMonth) issues.push({lvl: 'warn', t: `${key === 'y26' ? '26' : '27'}년: 월을 읽지 못한 ${fmtInt(badMonth)}행은 뺐어요.`});
+  if (badMonth) issues.push({lvl: 'warn', t: `${key === 'y26' ? '26년' : '27년 계획'}: 월(기간)을 읽지 못한 ${fmtInt(badMonth)}행은 뺐어요.`});
   const rows = [...agg.values()];
   // 부호: 장려금 · 광고 · 수수료 · 비용이 음수로 들어오는지 합계로 판단
   const sum = f => rows.reduce((s, r) => s + r[f], 0);
   // 장려금은 마이너스 금액으로 들어옴 (사용자 확인 2026-12-23) → 납품가 = 순매출 − 장려금
-  if (sum('inc') > 0) issues.push({lvl: 'warn', t: `${key === 'y26' ? '26' : '27'}년: 장려금 합계가 플러스예요. 장려금은 마이너스로 들어온다고 보고 납품가 = 순매출 − 장려금으로 계산해요. 파일 부호를 확인해 주세요.`});
-  const sg = {inc: -1, adv: sgn(sum('adv')), fee: sgn(sum('fee')), cost: has('cost') ? sgn(sum('cost')) : 1};
+  if (!plan && sum('inc') > 0) issues.push({lvl: 'warn', t: `${key === 'y26' ? '26' : '27'}년: 장려금 합계가 플러스예요. 장려금은 마이너스로 들어온다고 보고 납품가 = 순매출 − 장려금으로 계산해요. 파일 부호를 확인해 주세요.`});
+  // 27년 계획은 장려금 부호를 합계로 판단 (플러스면 크기로 보고 납품가 = 순매출 + 장려금)
+  const sg = {inc: plan ? sgn(sum('inc')) : -1, adv: sgn(sum('adv')), fee: sgn(sum('fee')), cost: has('cost') ? sgn(sum('cost')) : 1, dc: sgn(sum('dc'))};
+  // 27년 계획 비용 = DC + 장려금 + 광고선전비 + 판매수수료 (사용자 확인 2026-12-24)
+  if (plan) for (const r of rows) r.cost = sg.dc * r.dc + sg.inc * r.inc + sg.adv * r.adv + sg.fee * r.fee;
   for (const r of rows){
     const m = master.get(chanKey(r.chan) + '|' + r.code);
     r.m = m || null;
     r.bcat = m ? m.bcat : (r.rbcat || '(기준정보 없음)');
     r.scat = m ? m.scat : (r.rscat || '(기준정보 없음)');
     if (m && m.name && !r.name) r.name = m.name;
-    r.w = r.net - r.inc; // 납품가 추정 = 순매출 − 판매장려금 (장려금은 마이너스 금액)
+    r.w = r.net + sg.inc * r.inc; // 납품가 추정 = 순매출 − 판매장려금 (26년 장려금은 마이너스 금액 → sg.inc = −1)
   }
-  return {key, rows, sg, hasCost: has('cost'), hasOp: has('op')};
+  return {key, rows, sg, plan, hasCost: plan || has('cost'), hasOp: has('op')};
 }
 const basis = () => $('basis').value;
 function catFor(m, key){ const b = basis(); return b === '26' ? m.c26 : b === '27' ? m.c27 : key === 'y26' ? m.c26 : m.c27; }
@@ -322,7 +349,8 @@ function realloc(Y, issues){
     for (const f of flds) r[f + '2'] = 0;
   }
   let badW = 0, orphan = 0, nGroups = 0;
-  for (const [k, g] of src){
+  if (Y.plan) for (const r of Y.rows) for (const f of flds) r[f + '2'] = r[f]; // 27년 계획: 재배분 안 하고 계획 숫자 그대로
+  else for (const [k, g] of src){
     nGroups++;
     const to = dst.get(k) || [], W = to.reduce((s, r) => s + r.w, 0);
     if (!to.length || !(W > 0)){ // 받을 제품이 없거나 납품가 합계 ≤ 0 → 원래 제품에 그대로 둠
@@ -350,13 +378,39 @@ function realloc(Y, issues){
   }
   Y.nGroups = nGroups;
 }
+// 27년 계획 채널: 경로세부 · 경로구분 · 경로구분자(+조합) 중 기준정보 채널과 가장 많이 맞는 열을 골라 기준정보 채널명으로 바꿔요
+function planRows(issues){
+  const full = new Map(), part = new Map();
+  const add = (M, k, mc) => { if (!k) return; if (M.has(k) && M.get(k) !== mc) M.set(k, null); else M.set(k, mc); };
+  for (const mc of new Set(DATA.master.rows.map(r => text(r.chan)).filter(Boolean))){
+    add(full, nk(mc), mc);
+    const m = mc.match(/^([A-Za-z]+\d*)[.\s]+(.+)$/); if (m){ add(part, nk(m[1]), mc); add(part, nk(m[2]), mc); }
+  }
+  const resolve = v => { const k = nk(v); return k ? (full.get(k) || part.get(k) || null) : null; };
+  const SRC = [['경로세부', r => r.ch1], ['경로구분', r => r.ch2], ['경로구분자', r => r.ch3], ['경로구분자 + 경로세부', r => text(r.ch3) + '.' + text(r.ch1)], ['경로구분자 + 경로구분', r => text(r.ch3) + '.' + text(r.ch2)]];
+  const rows = DATA.y27.rows;
+  let best = null;
+  for (const [nm, get] of SRC){ let n = 0; for (const r of rows) if (resolve(get(r))) n++; if (!best || n > best.n) best = {nm, get, n}; }
+  const c26 = DATA.y26 ? new Set(DATA.y26.rows.map(r => chanKey(r.chan))) : null;
+  const out = []; let skipped = 0, unres = 0;
+  for (const r of rows){
+    const raw = text(best.get(r)), mc = resolve(raw);
+    if (!mc) unres++;
+    const ch = mc || raw;
+    if (c26 && !c26.has(chanKey(ch))){ skipped++; continue; }
+    out.push({...r, chan: ch});
+  }
+  issues.push({lvl: best.n ? 'ok' : 'err', t: `27년 계획 채널: 「${best.nm}」 열로 기준정보 채널과 맞췄어요 (${fmtInt(rows.length)}행 중 ${fmtInt(best.n)}행 맞음).` + (c26 ? ` 26년 실적에 없는 채널 ${fmtInt(skipped)}행은 비교에서 뺐어요.` : '') + (unres && !c26 ? ` 채널을 못 맞춘 ${fmtInt(unres)}행은 원래 값으로 뒀어요.` : '')});
+  return out;
+}
 function compute(){
   const issues = [];
   if (!DATA.master || !(DATA.y26 || DATA.y27)){ RES = null; $('resCard').classList.add('hide'); renderChecks(issues, true); return; }
   // 기준정보: 채널 + 제품코드. 같은 키가 여러 줄이면 첫 줄을 쓰고 알려요 (합치거나 지우지 않음)
   // 실적에 나오는 채널의 기준정보만 써요 (다른 채널 기준정보는 무시)
+  const ROWS = {y26: DATA.y26 ? DATA.y26.rows : null, y27: DATA.y27 ? planRows(issues) : null};
   const actChans = new Set();
-  for (const key of ['y26', 'y27']) if (DATA[key]) for (const r of DATA[key].rows) actChans.add(chanKey(r.chan));
+  for (const key of ['y26', 'y27']) if (ROWS[key]) for (const r of ROWS[key]) actChans.add(chanKey(r.chan));
   const master = new Map(), dup = [];
   for (const r of DATA.master.rows){
     if (!actChans.has(chanKey(r.chan))) continue;
@@ -367,7 +421,7 @@ function compute(){
     master.set(k, o);
   }
   const years = {};
-  for (const key of ['y26', 'y27']){ const Y = prepYear(key, master, issues); if (Y){ realloc(Y, issues); years[key] = Y; } }
+  for (const key of ['y26', 'y27']){ const Y = prepYear(key, master, issues, ROWS[key]); if (Y){ realloc(Y, issues); years[key] = Y; } }
   RES = {master, years, dup, issues};
   renderChecks(issues);
   renderStats(); fillChan(); renderTable();
@@ -390,6 +444,7 @@ function renderChecks(issues, waiting){
   for (const Y of Object.values(years)){
     const yl = Y.key === 'y26' ? '26' : '27', sg = Y.sg;
     const sgText = f => sg[f] < 0 ? '음수(−)로 들어옴' : '양수로 들어옴';
+    if (Y.plan){ box.append(el('p', `27년 계획: 제품 × 월 × 채널 ${fmtInt(Y.rows.length)}줄. 재배분 안 하고 계획 숫자 그대로 써요. 장려금 ${sgText('inc')} (납품가 = 순매출 ${sg.inc < 0 ? '−' : '+'} 장려금), 광고선전비 ${sgText('adv')}, 판매수수료 ${sgText('fee')}. 비용 = DC + 장려금 + 광고선전비 + 판매수수료${DATA.y27.fields.includes('dc') ? '' : ' (DC 열 없음 → 0)'}.`, 'msg ok')); continue; }
     box.append(el('p', `${yl}년: 제품 × 월 × 채널 ${fmtInt(Y.rows.length)}줄, 재배분 묶음 ${fmtInt(Y.nGroups)}개. 장려금은 마이너스 기준 (납품가 = 순매출 − 장려금), 광고선전비 ${sgText('adv')}, 판매수수료 ${sgText('fee')}${Y.hasCost ? ', 비용 ' + sgText('cost') : ' (비용 열 없음 → 장려금 + 광고 + 수수료로 비용율 계산)'}.`, 'msg ok'));
   }
   issues.forEach(i => box.append(el('p', i.t, 'msg ' + i.lvl)));
@@ -429,8 +484,8 @@ function renderStats(){
   for (const Y of Object.values(RES.years)){
     const yl = Y.key === 'y26' ? '26' : '27';
     const g = Y.rows.reduce((s, r) => s + r.gross, 0), moved = Y.rows.reduce((s, r) => s + Math.abs(r.dAll), 0) / 2;
-    add(`${yl}년 총매출`, fmtM(g) + ' 백만');
-    add(`${yl}년 재배분으로 옮겨간 비용`, fmtM(moved) + ' 백만');
+    add(`${Y.plan ? '27년 계획' : yl + '년'} 총매출`, fmtM(g) + ' 백만');
+    if (!Y.plan) add(`${yl}년 재배분으로 옮겨간 비용`, fmtM(moved) + ' 백만');
   }
   add('기준정보 제품 (실적 채널만)', fmtInt(RES.master.size) + '개');
 }
@@ -470,7 +525,7 @@ function aggregate(){
   const SH = ['26', '27'];
   for (const key of ['y26', 'y27']){
     const Y = RES.years[key]; if (!Y) continue;
-    if (view !== 'cmp' && view !== key.slice(1)) continue;
+    if (view !== 'cmp' && view !== 'plan' && view !== key.slice(1)) continue;
     for (const r of Y.rows){
       if (ch && chanKey(r.chan) !== ch) continue;
       const dks = SH.map(c => dkOf(r, c)); for (const dk of dks){ const d = den[key].get(dk) || {w: 0, g: 0}; d.w += r.w; d.g += r.gross; den[key].set(dk, d); }
@@ -493,7 +548,31 @@ function renderTable(){
   const heads = [], groupRow = [];
   let rowsOut = [];
   const cls = v => v > 1e-9 ? 'pos' : v < -1e-9 ? 'neg' : '';
-  if (A.view === 'cmp'){
+  if (A.view === 'plan'){
+    const has6 = !!RES.years.y26, has7 = !!RES.years.y27;
+    const BL = [['c', '비용 계 (26 = 비용 열, 27 = DC + 3항목)'], ['3', '재배분 3항목 계'], ...ITEMS];
+    const val = (a, p, w) => p === 'c' ? a['c' + w] : p === '3' ? a['i' + w] + a['a' + w] + a['f' + w] : a[p + w];
+    const imp = o => { const r6 = rate(val(o.y26, '3', 2), o.y26.g), r7 = rate(val(o.y27, '3', 1), o.y27.g); return r6 == null || r7 == null ? 0 : Math.abs(r7 - r6) * (o.y26.g + o.y27.g); };
+    A.list.sort((a, b) => imp(b) - imp(a) || (b.y26.g + b.y27.g) - (a.y26.g + a.y27.g));
+    groupRow.push([kh.length, ''], [3, '총매출 (백만)'], [2, '납품가 추정 (백만)'], ...BL.map(([, n]) => [7, n]));
+    const sub = ['비용 26 재계산', '비용 27 계획', '비용 증감', '비용율 26 실제', '비용율 26 재계산', '비용율 27 계획', '비용율 차이 (27 계획 − 26 재계산, %p)'];
+    heads.push(...kh, '26', '27 계획', '증감', '26', '27 계획', ...BL.flatMap(() => sub));
+    const line = (parts, o, isTot) => {
+      const a6 = o.y26, a7 = o.y27, g6 = a6.g, g7 = a7.g;
+      const cells = [...parts.map(p => [p]), [fmtM(g6), 'n bl'], [fmtM(g7), 'n'], [g6 ? fmtPP(g7 / g6 - 1) + '%' : '–', 'n ' + cls(g7 - g6)], [fmtM(a6.w), 'n bl'], [fmtM(a7.w), 'n']];
+      const raw = [...parts, g6, g7, g6 ? g7 / g6 - 1 : '', a6.w, a7.w];
+      for (const [p] of BL){
+        const c6a = val(a6, p, 1), c6 = val(a6, p, 2), c7 = val(a7, p, 1);
+        const r6a = rate(c6a, g6), r6 = rate(c6, g6), r7 = rate(c7, g7), d = r6 != null && r7 != null ? r7 - r6 : null;
+        cells.push([fmtM(c6), 'n bl'], [fmtM(c7), 'n'], [fmtM(c7 - c6), 'n ' + cls(c7 - c6)], [fmtP(r6a), 'n'], [fmtP(r6), 'n'], [fmtP(r7), 'n'], [fmtPP(d), 'n ' + cls(d || 0)]);
+        raw.push(c6, c7, c7 - c6, r6a ?? '', r6 ?? '', r7 ?? '', d ?? '');
+      }
+      return {isTot, nomap: a6.nomap || a7.nomap, miss: new Map([...(a6.miss || []), ...(a7.miss || [])]), cells, raw};
+    };
+    rowsOut.push(line(['합계', ...Array(kh.length - 1).fill('')], A.tot, true));
+    A.list.forEach(o => rowsOut.push(line(o.parts, o)));
+    $('tblNote').textContent = (has6 && has7 ? '' : '⚠ ③ 26년 실적과 ④ 27년 계획을 모두 올려야 비교가 나와요. ') + '26 재계산 = 26분류 비용 덩어리를 27분류 제품에 납품가 비중으로 다시 나눈 값. 27 계획 = 올린 계획 숫자 그대로 (재배분 안 함). 27 비용 계 = DC + 장려금 + 광고선전비 + 판매수수료. 비용율 = 비용 ÷ 총매출. 3항목 = 장려금 + 광고선전비 + 판매수수료. 정렬: 3항목 비용율 차이 × 매출 큰 순.';
+  } else if (A.view === 'cmp'){
     const hasBoth = RES.years.y26 && RES.years.y27;
     // 정렬: 오분류 효과 큰 순
     const eff = o => { const a = gap(o, 'c1'), b = gap(o, 'c2'); return a == null || b == null ? 0 : Math.abs(a - b); };
@@ -620,6 +699,7 @@ try { const b = localStorage.getItem('realloc-basis'); if (b && [...$('basis').o
 $('basis').addEventListener('change', () => { try { localStorage.setItem('realloc-basis', basis()); } catch {} compute(); });
 (async () => {
   for (const k of Object.keys(SPECS)){ try { DATA[k] = (await dbGet(k)) || null; } catch { DATA[k] = null; } refreshState(k); }
+  if (DATA.y27 && !['ch1', 'ch2', 'ch3'].some(f => (DATA.y27.fields || []).includes(f))){ DATA.y27 = null; try { await dbDel('y27'); } catch {} refreshState('y27', '④ 칸이 27년 계획 양식으로 바뀌었어요. 계획 파일을 올려 주세요.'); }
   if (DATA.master && !(DATA.master.fields || []).includes('c26')){ DATA.master = null; refreshState('master', '기준정보 양식이 바뀌었어요 (26분류 · 27분류). 새 양식으로 다시 올려 주세요.'); }
   compute();
 })();
