@@ -128,7 +128,8 @@ details summary{cursor:pointer;font-weight:700;font-size:13.5px;margin:6px 0}
 'use strict';
 const $ = id => document.getElementById(id);
 const text = v => v == null ? '' : String(v).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
-const nk = v => text(v).replace(/[\s_\-()\/.·]/g, '').toLowerCase();
+// 열 이름 · 채널 비교용: 글자와 숫자만 남겨요 (하이픈 · 밑줄 · 괄호 · 특수 공백 등 모양이 달라도 같게)
+const nk = v => text(v).normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 class UserError extends Error {}
 function el(tag, content, cls){ const e = document.createElement(tag); if (content != null) e.textContent = content; if (cls) e.className = cls; return e; }
 const fmtInt = n => Math.round(n).toLocaleString('ko-KR');
@@ -208,7 +209,7 @@ function extract(sheets, key){
   }
   if (!out.length) throw new UserError('제목 행 아래에 자료가 없어요.');
   if (key === 'y27' && !['ch1', 'ch2', 'ch3'].some(f => idx[f] != null)) throw new UserError('채널 열(경로세부 · 경로구분 · 경로구분자)을 찾지 못했어요.');
-  return {rows: out, fields: Object.keys(idx)};
+  return {rows: out, fields: Object.keys(idx), heads: (sheet.rows[hi] || []).map(text).filter(Boolean)};
 }
 
 // ---------- 입력 읽기 ----------
@@ -272,7 +273,7 @@ async function load(key, getSheets, source){
   const s = $('st_' + key); s.className = 'state none'; s.textContent = '읽는 중...';
   try {
     const sheets = await getSheets(), ex = extract(sheets, key);
-    DATA[key] = {rows: ex.rows, fields: ex.fields, source, at: Date.now()};
+    DATA[key] = {rows: ex.rows, fields: ex.fields, heads: ex.heads, source, at: Date.now()};
     await dbPut(key, DATA[key]); refreshState(key); compute();
   } catch (e){ refreshState(key, e instanceof UserError ? e.message : '읽지 못했어요: ' + e.message); if (!(e instanceof UserError)) console.error(e); }
 }
@@ -295,7 +296,7 @@ function prepYear(key, master, issues, srcRows){
   // 큰 열(영업비_광고선전비 등)이 세부 열 합계와 같으면 소계로 보고 큰 열만, 아니면 큰 열 + 세부 열을 합쳐요 (이중 합산 방지)
   const SUBS = {adv: ['adv1', 'adv2', 'adv3'], fee: ['fee1', 'fee2']}, SUBN = {adv: '광고선전비', fee: '판매수수료'}, addSub = {};
   if (!plan) for (const [f, subs] of Object.entries(SUBS)){
-    const hv = subs.filter(has); if (!hv.length){ issues.push({lvl: 'warn', t: `${key === 'y26' ? '26' : '27'}년 ${SUBN[f]}: 세부 열(${subs.map(x => SPECS.y26.fields[x][0]).join(' · ')})이 올린 자료에 없어서 「${SPECS.y26.fields[f][0]}」 열만 썼어요. 예전에 올린 자료면 26년 파일을 다시 올려 주세요.`}); continue; }
+    const hv = subs.filter(has); if (!hv.length){ issues.push({lvl: 'warn', t: `${key === 'y26' ? '26' : '27'}년 ${SUBN[f]}: 세부 열(${subs.map(x => SPECS.y26.fields[x][0]).join(' · ')})이 올린 자료에 없어서 「${SPECS.y26.fields[f][0]}」 열만 썼어요. ` + (d.heads ? `파일에 있는 ${SUBN[f]} 관련 열: ${d.heads.filter(h => h.includes(f === 'adv' ? '광고' : '수수료')).map(h => '「' + h + '」').join(' ') || '없음'}` : '예전에 올린 자료면 26년 파일을 다시 올려 주세요.')}); continue; }
     let dev = 0, tot = 0;
     for (const r of srcRows){ const m = num(r[f]), sb = hv.reduce((t, x) => t + num(r[x]), 0); dev += Math.abs(m - sb); tot += Math.abs(m) + Math.abs(sb); }
     const subtotal = tot > 0 && dev <= tot * 1e-4;
