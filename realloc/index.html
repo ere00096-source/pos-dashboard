@@ -473,7 +473,7 @@ function aggregate(){
     if (view !== 'cmp' && view !== key.slice(1)) continue;
     for (const r of Y.rows){
       if (ch && chanKey(r.chan) !== ch) continue;
-      const dks = SH.map(c => dkOf(r, c)); for (const dk of dks) den[key].set(dk, (den[key].get(dk) || 0) + r.w);
+      const dks = SH.map(c => dkOf(r, c)); for (const dk of dks){ const d = den[key].get(dk) || {w: 0, g: 0}; d.w += r.w; d.g += r.gross; den[key].set(dk, d); }
       if (q && !(nk(r.name).includes(q) || nk(r.code).includes(q) || nk(r.scat).includes(q) || nk(r.bcat).includes(q))) continue;
       const parts = keyOf(r, lvl, byChan), k = parts.join('\u0001');
       let o = map.get(k); if (!o) map.set(k, o = {parts, y26: blank(), y27: blank()});
@@ -483,7 +483,7 @@ function aggregate(){
   }
   let list = [...map.values()];
   if ($('onlyMoved').checked) list = list.filter(o => o.y26.moved || o.y27.moved);
-  for (const o of list) for (const key of ['y26', 'y27']){ const a = o[key]; a.wsh = {}; for (const c of SH){ const k = a.dk && a.dk[c], d = k ? den[key].get(k) : 0; a.wsh[c] = d ? a.w / d : null; } }
+  for (const o of list) for (const key of ['y26', 'y27']){ const a = o[key]; a.wsh = {}; a.gsh = {}; for (const c of SH){ const k = a.dk && a.dk[c], d = k ? den[key].get(k) : null; a.wsh[c] = d && d.w ? a.w / d.w : null; a.gsh[c] = d && d.g ? a.g / d.g : null; } }
   return {view, lvl, byChan, list, tot};
 }
 function renderTable(){
@@ -522,11 +522,11 @@ function renderTable(){
     const Y = RES.years[key];
     if (!Y){ t.append(el('caption', `${A.view}년 실적을 아직 올리지 않았어요.`)); lastTable = null; $('tblNote').textContent = ''; return; }
     A.list.sort((a, b) => Math.abs(b[key].c2 - b[key].c1) - Math.abs(a[key].c2 - a[key].c1) || b[key].g - a[key].g);
-    groupRow.push([kh.length, ''], [4, ''], [7, '비용 계'], [6, '재배분 3항목 계'], ...ITEMS.map(([, n]) => [6, n]));
+    groupRow.push([kh.length, ''], [5, ''], [7, '비용 계'], [6, '재배분 3항목 계'], ...ITEMS.map(([, n]) => [6, n]));
     const sub = ['비용 실제', '비용 재계산', '비용 차이', '비용율 실제', '비용율 재계산', '비용율 차이(%p)'];
-    heads.push(...kh, '총매출(백만)', '납품가 추정(백만)', '납품가 비중 (26분류 내)', '납품가 비중 (27분류 내)', ...sub.slice(0, 3), '3항목 외 비용', ...sub.slice(3), ...sub, ...sub, ...sub, ...sub);
+    heads.push(...kh, '총매출(백만)', '납품가 추정(백만)', '총매출 비중 (26분류 내)', '납품가 비중 (26분류 내)', '납품가 비중 (27분류 내)', ...sub.slice(0, 3), '3항목 외 비용', ...sub.slice(3), ...sub, ...sub, ...sub, ...sub);
     const line = (parts, o, isTot) => {
-      const a = o[key], cells = [...parts.map(p => [p]), [fmtM(a.g), 'n bl'], [fmtM(a.w), 'n'], ...['26', '27'].map(c => [isTot ? '' : fmtP(a.wsh && a.wsh[c]), 'n'])], raw = [...parts, a.g, a.w, ...['26', '27'].map(c => isTot ? '' : ((a.wsh && a.wsh[c]) ?? ''))];
+      const a = o[key], cells = [...parts.map(p => [p]), [fmtM(a.g), 'n bl'], [fmtM(a.w), 'n'], [isTot ? '' : fmtP(a.gsh && a.gsh['26']), 'n'], ...['26', '27'].map(c => [isTot ? '' : fmtP(a.wsh && a.wsh[c]), 'n'])], raw = [...parts, a.g, a.w, isTot ? '' : ((a.gsh && a.gsh['26']) ?? ''), ...['26', '27'].map(c => isTot ? '' : ((a.wsh && a.wsh[c]) ?? ''))];
       const blk = (v1, v2, other) => {
         const r1 = rate(v1, a.g), r2 = rate(v2, a.g), dp = r1 != null ? r2 - r1 : null;
         cells.push([fmtM(v1), 'n bl'], [fmtM(v2), 'n'], [fmtM(v2 - v1), 'n ' + cls(v2 - v1)]); raw.push(v1, v2, v2 - v1);
@@ -540,7 +540,7 @@ function renderTable(){
     };
     rowsOut.push(line(['합계', ...Array(kh.length - 1).fill('')], A.tot, true));
     A.list.forEach(o => rowsOut.push(line(o.parts, o)));
-    $('tblNote').textContent = '재계산 = 월 · 채널별 원래 분류(26분류) 비용 합계를 기준 분류(27분류)에 속한 제품들에 납품가 추정 (순매출 − 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 납품가 추정은 재배분해도 안 바뀌어요. 유통사 분류 26 · 27 둘 다 보여요 (실제 = 원래 배부, 재계산 = 위에서 고른 분류 기준). 납품가 비중 = 같은 채널 · 같은 유통사 분류(26분류 / 27분류 각각) 안에서 차지하는 비중, 월 합산 기준. 27분류 내 비중 = 재배분 비중. 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 재배분 안 하는 나머지 비용도 들어 있어요 (= 「3항목 외 비용」 열, 재배분해도 안 바뀜). 재배분 3항목 계 = 장려금 + 광고선전비 + 판매수수료 → 26분류 실제 합 = 27분류 재계산 합. 정렬: 비용 차이 큰 순.';
+    $('tblNote').textContent = '재계산 = 월 · 채널별 원래 분류(26분류) 비용 합계를 기준 분류(27분류)에 속한 제품들에 납품가 추정 (순매출 − 장려금) 비중으로 다시 나눈 비용. 비용율 = 비용 ÷ 총매출. 납품가 추정은 재배분해도 안 바뀌어요. 유통사 분류 26 · 27 둘 다 보여요 (실제 = 원래 배부, 재계산 = 위에서 고른 분류 기준). 총매출 비중 (26분류 내) = 같은 채널 · 같은 26분류 총매출 합계 대비 비중. 납품가 비중 = 같은 채널 · 같은 유통사 분류(26분류 / 27분류 각각) 안에서 차지하는 비중, 월 합산 기준. 27분류 내 비중 = 재배분 비중. 비용 계 = 비용 열(없으면 장려금 + 광고 + 수수료)이라 재배분 안 하는 나머지 비용도 들어 있어요 (= 「3항목 외 비용」 열, 재배분해도 안 바뀜). 재배분 3항목 계 = 장려금 + 광고선전비 + 판매수수료 → 26분류 실제 합 = 27분류 재계산 합. 정렬: 비용 차이 큰 순.';
   }
   const thead = el('thead'), g = el('tr');
   groupRow.forEach(([span, label]) => { const c = el('th', label, label ? 'grp' : ''); c.colSpan = span; g.append(c); });
