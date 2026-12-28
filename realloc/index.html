@@ -423,7 +423,12 @@ function compute(){
   }
   const years = {};
   for (const key of ['y26', 'y27']){ const Y = prepYear(key, master, issues, ROWS[key]); if (Y){ realloc(Y, issues); years[key] = Y; } }
-  RES = {master, years, dup, issues};
+  const mo26 = years.y26 ? new Set(years.y26.rows.map(r => r.mo)) : null;
+  if (mo26 && years.y27){
+    const drop = [...new Set(years.y27.rows.map(r => r.mo))].filter(m => !mo26.has(m)).sort((x, y) => x - y);
+    if (drop.length) issues.push({lvl: 'ok', t: `26 vs 27 비교 보기에서는 26년 실적에 없는 달(${drop.map(m => m + '월').join(', ')})을 27년 계획에서 뺐어요. 「27년 계획」 보기는 전체 달 그대로예요.`});
+  }
+  RES = {master, years, dup, issues, mo26};
   renderChecks(issues);
   renderStats(); fillChan(); renderTable();
   $('resCard').classList.remove('hide');
@@ -527,7 +532,10 @@ function aggregate(){
   for (const key of ['y26', 'y27']){
     const Y = RES.years[key]; if (!Y) continue;
     if (view !== 'cmp' && view !== 'plan' && view !== key.slice(1)) continue;
+    // 26 vs 27 비교: 26년 실적에 없는 달은 27년 계획에서 빼요 (예: 26년이 11월까지면 27년 12월 제외)
+    const moOk = key === 'y27' && (view === 'cmp' || view === 'plan') && RES.mo26 ? RES.mo26 : null;
     for (const r of Y.rows){
+      if (moOk && !moOk.has(r.mo)) continue;
       if (ch && chanKey(r.chan) !== ch) continue;
       const dks = SH.map(c => dkOf(r, c)); for (const dk of dks){ const d = den[key].get(dk) || {w: 0, g: 0}; d.w += r.w; d.g += r.gross; den[key].set(dk, d); }
       if (q && !(nk(r.name).includes(q) || nk(r.code).includes(q) || nk(r.scat).includes(q) || nk(r.bcat).includes(q))) continue;
