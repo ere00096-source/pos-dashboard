@@ -56,6 +56,11 @@ td.wrap{white-space:normal;min-width:220px;color:var(--sub)}
 .actions{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
 .hide{display:none!important}
 .sub{color:var(--sub);font-size:13px}
+.chpick{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:12px}
+.chhead{display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:13px;flex-wrap:wrap}
+.chteam{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin:4px 0}
+.chteam>b{min-width:90px}
+.chteam label{display:flex;gap:4px;align-items:center;cursor:pointer}
 .maptbl select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:5px}
 @media(max-width:1000px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.ups{grid-template-columns:1fr}main{padding:16px 14px 48px}}
@@ -95,12 +100,15 @@ td.wrap{white-space:normal;min-width:220px;color:var(--sub)}
       · <b>A채널 기대 공헌이익(월)</b> = A채널 월평균 총매출 × 비교 채널 평균 매출비중 × 공헌이익률 → 이 금액으로 순위를 매겨요.<br>
       · A채널에서 <b>기준 달 이전에 매출이 있다가 기준 달부터 매출이 0 이하</b>인 품목은 운영종료(판매부진)로 보고 추천하지 않아요.
     </p>
+    <div class="chpick">
+      <div class="chhead"><b>대상 채널 (A채널)</b> <button class="sec" id="chAll">모두 선택</button> <button class="sec" id="chNone">모두 해제</button> <span class="sub" id="chCnt"></span></div>
+      <div id="chBox"></div>
+    </div>
     <div class="ctrl">
-      <label><b>A채널</b> <select id="chA"></select></label>
       <label>비교 채널 <select id="peer"><option value="team">같은 팀 채널</option><option value="all">모든 채널</option></select></label>
       <label>최소 취급률 <input type="number" id="minRate" value="50" min="0" max="100" step="5">%</label>
       <label>최소 취급 채널 <input type="number" id="minN" value="2" min="1" step="1">개</label>
-      <label><input type="checkbox" id="cmOver" checked> 공헌이익률 ≥ A채널 평균</label>
+      <label><input type="checkbox" id="cmOver" checked> 공헌이익률 ≥ 대상 채널 평균</label>
       <label>추천 개수 <input type="number" id="topN" value="30" min="1" step="5"></label>
       <label>운영종료 기준 달 <input type="number" id="cutMo" value="7" min="2" max="12" step="1">월</label>
     </div>
@@ -237,7 +245,7 @@ async function fileSheets(file){
 
 // ---------- 상태 ----------
 const DATA = {pl: null, list: null};
-let MAP = {}, RES = null, TAB = 'all', lastAoa = null;
+let MAP = {}, RES = null, TAB = 'rec', lastAoa = null;
 
 function buildUploads(){
   const box = $('ups');
@@ -397,16 +405,35 @@ function renderChecks(issues){
   for (const i of issues) box.append(el('div', i.t, 'msg ' + i.lvl));
   $('checkCard').classList.toggle('hide', !issues.length);
 }
+// 대상 채널: 여러 개 고를 수 있어요 (팀별 체크박스 · 모두 선택). 고른 채널은 이 브라우저에 기억해요.
+let SEL = null;
 function fillA(){
-  const s = $('chA'), cur = s.value || (() => { try { return localStorage.getItem('vol-chA') || ''; } catch { return ''; } })();
-  s.textContent = '';
-  for (const c of RES.plChans) s.append(new Option(c + ' (' + RES.CH.get(c).team + ')', c));
-  if (RES.plChans.includes(cur)) s.value = cur;
+  if (!SEL){
+    try { SEL = new Set(JSON.parse(localStorage.getItem('vol-sel') || '[]')); } catch { SEL = new Set(); }
+    for (const c of [...SEL]) if (!RES.plChans.includes(c)) SEL.delete(c);
+    if (!SEL.size) SEL = new Set(RES.plChans); // 처음엔 모두 선택
+  }
+  for (const c of [...SEL]) if (!RES.plChans.includes(c)) SEL.delete(c);
+  const box = $('chBox'); box.textContent = '';
+  const teams = new Map(); for (const c of RES.plChans){ const t = RES.CH.get(c).team; (teams.get(t) || teams.set(t, []).get(t)).push(c); }
+  for (const [t, cs] of [...teams].sort((a, b) => cmpK(a[0], b[0]))){
+    const row = el('div', null, 'chteam'), tb = el('label'), tc = document.createElement('input'); tc.type = 'checkbox';
+    tc.checked = cs.every(c => SEL.has(c)); tc.indeterminate = !tc.checked && cs.some(c => SEL.has(c));
+    tc.onchange = () => { cs.forEach(c => tc.checked ? SEL.add(c) : SEL.delete(c)); saveSel(); fillA(); renderResult(); };
+    tb.append(tc, el('b', t)); row.append(tb);
+    for (const c of cs){ const l = el('label'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = c; cb.checked = SEL.has(c);
+      cb.onchange = () => { cb.checked ? SEL.add(c) : SEL.delete(c); saveSel(); fillA(); renderResult(); }; l.append(cb, document.createTextNode(c)); row.append(l); }
+    box.append(row);
+  }
+  $('chCnt').textContent = `${SEL.size} / ${RES.plChans.length}개 선택`;
 }
+const saveSel = () => { try { localStorage.setItem('vol-sel', JSON.stringify([...SEL])); } catch {} };
+$('chAll').onclick = () => { if (!RES) return; SEL = new Set(RES.plChans); saveSel(); fillA(); renderResult(); };
+$('chNone').onclick = () => { if (!RES) return; SEL = new Set(); saveSel(); fillA(); SEL.size || renderResult(); };
 const optNum = (id, d) => { const v = Number($(id).value); return isFinite(v) ? v : d; };
 
 function analyze(Aarg){
-  const {CH, plChans, LIST, listedBy} = RES, A = Aarg || $('chA').value, CA = CH.get(A); if (!CA) return null;
+  const {CH, plChans, LIST, listedBy} = RES, A = Aarg, CA = CH.get(A); if (!CA) return null;
   const peers = plChans.filter(c => c !== A && ($('peer').value === 'all' || CH.get(c).team === CA.team));
   const minRate = optNum('minRate', 50) / 100, minN = Math.max(1, optNum('minN', 2)), topN = Math.max(1, optNum('topN', 30)), cut = optNum('cutMo', 7), cmOver = $('cmOver').checked;
   const inA = listedBy.get(A) || new Set();
@@ -445,44 +472,49 @@ function analyze(Aarg){
   const catShare = c => { const mm = new Map(); for (const it of c.items.values()){ const k = (LIST.get(it.code) || {}).bcat || it.bcat || '(분류 없음)'; mm.set(k, (mm.get(k) || 0) + it.gross); } const t = c.gross; return new Map([...mm].map(([k, v]) => [k, t ? v / t : 0])); };
   const sA = catShare(CA), sP = peers.map(p => catShare(CH.get(p))), cats = new Set([...sA.keys(), ...sP.flatMap(x => [...x.keys()])]);
   const recCnt = new Map(); for (const o of rec){ const k = o.bcat || '(분류 없음)'; recCnt.set(k, (recCnt.get(k) || 0) + 1); }
-  const gap = [...cats].map(k => { const a = sA.get(k) || 0, p = sP.length ? sP.reduce((s, x) => s + (x.get(k) || 0), 0) / sP.length : null; return {cat: k, a, p, gap: p == null ? null : a - p, rec: recCnt.get(k) || 0}; }).sort((x, y) => (x.gap ?? 0) - (y.gap ?? 0));
+  const gap = [...cats].map(k => { const a = sA.get(k) || 0, p = sP.length ? sP.reduce((s, x) => s + (x.get(k) || 0), 0) / sP.length : null; return {team: CA.team, chan: A, cat: k, a, p, gap: p == null ? null : a - p, rec: recCnt.get(k) || 0}; }).sort((x, y) => (x.gap ?? 0) - (y.gap ?? 0));
   return {A, CA, peers, rec, more, fail, ended, gap, inA, minRate, minN, topN, cut};
 }
 
 const cmpK = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko', {numeric: true});
 const byHier = (a, b) => cmpK(a.team, b.team) || cmpK(a.chan, b.chan) || cmpK(a.bcat, b.bcat) || cmpK(a.scat, b.scat) || cmpK(a.seg, b.seg) || cmpK(a.code, b.code) || cmpK(a.name, b.name);
-const TABS = [['all', '전체 채널 추천'], ['rec', 'A채널 추천 품목'], ['more', '조건은 맞지만 순위 밖'], ['fail', '조건 미달'], ['ended', 'A채널 운영종료로 제외'], ['gap', '카테고리 갭']];
+const TABS = [['rec', '추천 품목'], ['more', '조건은 맞지만 순위 밖'], ['fail', '조건 미달'], ['ended', '대상 채널 운영종료로 제외'], ['gap', '카테고리 갭']];
 function tableFor(R, tab){
   const chs = o => o.carry.join(', ');
-  if (tab === 'gap') return {heads: ['대분류', 'A채널 매출비중', '비교 채널 평균 매출비중', '차이 (A − 평균, %p)', '추천 품목 수'], num: [1, 2, 3, 4],
-    rows: R.gap.map(g => [g.cat, fmtP(g.a), fmtP(g.p), g.gap == null ? '–' : (g.gap >= 0 ? '+' : '') + (g.gap * 100).toFixed(1), g.rec]),
-    raw: R.gap.map(g => [g.cat, g.a, g.p, g.gap, g.rec])};
+  if (tab === 'gap') return {heads: ['팀', '채널', '대분류', '채널 매출비중', '비교 채널 평균 매출비중', '차이 (채널 − 평균, %p)', '추천 품목 수'], num: [3, 4, 5, 6],
+    rows: R.gap.map(g => [g.team, g.chan, g.cat, fmtP(g.a), fmtP(g.p), g.gap == null ? '–' : (g.gap >= 0 ? '+' : '') + (g.gap * 100).toFixed(1), g.rec]),
+    raw: R.gap.map(g => [g.team, g.chan, g.cat, g.a, g.p, g.gap, g.rec])};
   if (tab === 'ended') return {heads: ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '제외 이유', '비교 채널 취급', '취급 채널'], num: [],
     rows: R.ended.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.why, `${o.n} / ${o.peers}`, chs(o)]), raw: null};
-  const list = tab === 'all' ? allRec() : R[tab];
+  const list = R[tab];
   const d = o => o.cmRate == null || o.aRate == null ? null : o.cmRate - o.aRate;
   const heads = ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '가격구분', tab === 'fail' ? '순위 (기대 공헌이익, 미달 중)' : '순위 (기대 공헌이익)', '취급 채널 수', '취급률', '평균 매출비중', '평균 공헌이익 비중', '공헌이익률', '채널 평균 대비 (%p)', '기대 월 총매출 (백만)', '기대 월 공헌이익 (백만)', '기대 연 공헌이익 (백만)', '같은 소분류 취급 수', tab === 'fail' ? '미달 이유' : '메모', '취급 채널'];
   const rows = list.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.price, o.rank, `${o.n} / ${o.peers}`, fmtP(o.rate, 0), fmtP(o.share, 2), fmtP(o.cmShare, 2), fmtP(o.cmRate), d(o) == null ? '–' : (d(o) >= 0 ? '+' : '') + (d(o) * 100).toFixed(1), fmtM(o.expG), fmtM(o.expC), fmtM(o.expC == null ? null : o.expC * 12), o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
   const raw = list.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.price, o.rank, o.n, o.rate, o.share, o.cmShare, o.cmRate, d(o), o.expG, o.expC, o.expC == null ? null : o.expC * 12, o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
   return {heads, num: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], rows, raw, wrap: [19, 20]};
 }
-// 모든 채널을 A채널로 돌려서 추천 품목을 모아요 (조건은 화면 설정 그대로)
-function allRec(){
-  if (!RES.ALL) RES.ALL = RES.plChans.flatMap(c => { const r = analyze(c); return r ? r.rec : []; }).sort(byHier);
-  return RES.ALL;
+// 고른 대상 채널마다 따로 계산해서 (비교 채널 · A채널 평균은 각 채널 기준) 한 표로 모아요
+function analyzeMany(){
+  const sel = RES.plChans.filter(c => SEL && SEL.has(c)), rs = sel.map(c => analyze(c)).filter(Boolean);
+  if (!rs.length) return null;
+  const cat = k => rs.flatMap(r => r[k]);
+  const gapSort = (x, y) => cmpK(x.team, y.team) || cmpK(x.chan, y.chan) || (x.gap ?? 0) - (y.gap ?? 0);
+  return {rs, sel, rec: cat('rec').sort(byHier), more: cat('more').sort(byHier), fail: cat('fail').sort(byHier), ended: cat('ended').sort(byHier), gap: cat('gap').sort(gapSort),
+    minRate: rs[0].minRate, minN: rs[0].minN, topN: rs[0].topN, cut: rs[0].cut};
 }
 function renderResult(){
   if (!RES) return;
-  RES.ALL = null;
-  const R = analyze(); RES.R = R;
-  $('resCard').classList.toggle('hide', !R); if (!R) return;
-  try { localStorage.setItem('vol-chA', R.A); } catch {}
+  const R = analyzeMany(); RES.R = R;
+  $('tabs').classList.toggle('hide', !R); $('stats').classList.toggle('hide', !R);
+  if (!R){ $('tbl').textContent = ''; $('tblNote').textContent = '대상 채널을 하나 이상 골라 주세요.'; return; }
+  $('resCard').classList.remove('hide');
   const st = $('stats'); st.textContent = '';
   const stat = (k, v) => { const d = el('div', null, 'stat'); d.append(el('span', k), el('b', v)); st.append(d); };
-  stat('A채널 월평균 총매출 (백만)', fmtM(R.CA.avgG)); stat('A채널 공헌이익률', fmtP(R.CA.cmRate)); stat('A채널 취급 품목', fmtInt(R.inA.size)); stat('비교 채널', R.peers.length + '개');
+  const G = R.rs.reduce((s, r) => s + r.CA.avgG, 0), C = R.rs.reduce((s, r) => s + r.CA.avgC, 0);
+  stat('대상 채널', R.rs.length + '개'); stat('대상 채널 월평균 총매출 (백만)', fmtM(G)); stat('대상 채널 공헌이익률', fmtP(G ? C / G : null)); stat('추천 품목 (채널 × 품목)', fmtInt(R.rec.length));
   stat('추천 품목 기대 공헌이익 (연, 백만)', fmtM(R.rec.reduce((s, o) => s + (o.expC || 0), 0) * 12));
   const tabs = $('tabs'); tabs.textContent = '';
-  const cnt = {all: allRec().length, rec: R.rec.length, more: R.more.length, fail: R.fail.length, ended: R.ended.length, gap: R.gap.length};
+  const cnt = {rec: R.rec.length, more: R.more.length, fail: R.fail.length, ended: R.ended.length, gap: R.gap.length};
   for (const [k, n] of TABS){ const b = el('button', `${n} (${cnt[k]})`); if (k === TAB) b.className = 'on'; b.onclick = () => { TAB = k; renderResult(); }; tabs.append(b); }
   const T = tableFor(R, TAB), t = $('tbl'); t.textContent = '';
   const th = el('thead'), tr = el('tr'); T.heads.forEach((h, i) => tr.append(el('th', h, T.num.includes(i) ? 'n' : ''))); th.append(tr);
@@ -491,20 +523,21 @@ function renderResult(){
   if (!T.rows.length){ const x = el('tr'), d = el('td', '해당 품목이 없어요.', 'sub'); d.colSpan = T.heads.length; x.append(d); tb.append(x); }
   t.append(th, tb);
   lastAoa = [T.heads, ...T.rows];
-  $('tblNote').textContent = (TAB === 'all' ? '모든 채널을 하나씩 A채널로 놓고 같은 조건으로 추천한 결과예요. 비교 채널은 각 채널 기준(같은 팀 / 모든 채널)으로 잡아요.' : `비교 채널: ${R.peers.join(', ') || '없음'}`) + (T.rows.length > 1000 ? ` · 화면에는 1,000줄까지만 보여요 (엑셀 저장은 전체).` : '');
+  $('tblNote').textContent = (R.rs.length === 1 ? `비교 채널: ${R.rs[0].peers.join(', ') || '없음'}` : '고른 채널을 하나씩 A채널로 놓고 같은 조건으로 계산해서 모았어요. 비교 채널 · 채널 평균 공헌이익률은 각 채널 기준이에요.') + (T.rows.length > 1000 ? ` · 화면에는 1,000줄까지만 보여요 (엑셀 저장은 전체).` : '');
 }
-['chA', 'peer', 'minRate', 'minN', 'cmOver', 'topN', 'cutMo'].forEach(id => $(id).addEventListener('change', renderResult));
+['peer', 'minRate', 'minN', 'cmOver', 'topN', 'cutMo'].forEach(id => $(id).addEventListener('change', renderResult));
 
 $('saveX').onclick = () => {
   if (!RES || !RES.R) return;
   try {
     const wb = XLSX.utils.book_new(), R = RES.R;
     for (const [k, n] of TABS){ const T = tableFor(R, k); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([T.heads, ...(T.raw || T.rows)]), n.replace(/[\\/?*\[\]:]/g, ' ').slice(0, 31)); }
-    const cond = [['A채널', R.A], ['비교 채널', R.peers.join(', ')], ['최소 취급률', R.minRate], ['최소 취급 채널', R.minN], ['공헌이익률 ≥ A채널 평균', $('cmOver').checked ? '예' : '아니오'], ['추천 개수', R.topN], ['운영종료 기준 달', R.cut + '월'], ['A채널 월평균 총매출', R.CA.avgG], ['A채널 공헌이익률', R.CA.cmRate]];
+    const cond = [['비교 채널 기준', $('peer').value === 'all' ? '모든 채널' : '같은 팀 채널'], ['최소 취급률', R.minRate], ['최소 취급 채널', R.minN], ['공헌이익률 ≥ 대상 채널 평균', $('cmOver').checked ? '예' : '아니오'], ['추천 개수 (채널마다)', R.topN], ['운영종료 기준 달', R.cut + '월'], [],
+      ['대상 채널', '팀', '월평균 총매출', '공헌이익률', '취급 품목 수', '비교 채널'], ...R.rs.map(r => [r.A, r.CA.team, r.CA.avgG, r.CA.cmRate, r.inA.size, r.peers.join(', ')])];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(cond), '조건');
     const blob = new Blob([XLSX.write(wb, {type: 'array', bookType: 'xlsx'})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = `입점추천_${R.A.replace(/[\\/:*?"<>|]/g, '_')}.xlsx`; document.body.append(a); a.click(); a.remove();
+    a.href = url; a.download = `입점추천_${R.rs.length === 1 ? R.rs[0].A.replace(/[\\/:*?"<>|]/g, '_') : R.rs.length + '개채널'}.xlsx`; document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     $('saveMsg').textContent = '다운로드를 시작했어요.';
   } catch (e){ $('saveMsg').textContent = '저장하지 못했어요: ' + e.message; }
