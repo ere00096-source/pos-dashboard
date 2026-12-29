@@ -463,6 +463,8 @@ function fillChan(){
   for (const e of ts){ const o = document.createElement('option'); o.value = e.id; o.textContent = `${e.id} (${e.team}) · 추천 ${e.rec || 0}개`; s.append(o); }
   if ([...s.options].some(o => o.value === cur)) s.value = cur;
 }
+const cmpKo = (a, b) => text(a).localeCompare(text(b), 'ko', {numeric: true});
+const hierSort = (a, b) => cmpKo(a.team, b.team) || cmpKo(a.chan, b.chan) || cmpKo(a.bcat, b.bcat) || cmpKo(a.scat, b.scat) || cmpKo(a.scat2, b.scat2) || cmpKo(a.code, b.code) || cmpKo(a.name, b.name);
 function viewData(view, chan){
   const q = nk($('q').value), M = RES.M;
   const hit = r => !q || [r.name, r.code, r.bcat, r.scat, r.scat2].some(v => nk(v).includes(q));
@@ -475,15 +477,18 @@ function viewData(view, chan){
     return {heads, rows, num: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], note: `총매출 · 공헌이익은 총매출 있는 품목만 (${RES.maxMo}월까지). 예상 금액은 추천 품목을 모두 넣었을 때 월 기준.`};
   }
   if (view === 'rec'){
-    const heads = ['순위', '채널', '제품코드', '제품명', '대분류', '소분류', '세분류', '가격구분', '입점 비교 채널 수', '지수 중앙값', '비교 채널 공헌이익률', '예상 월 공헌이익(백만)', '예상 월 총매출(백만)', '같은 소분류 이미 입점', '비교 채널별 지수'];
-    const list = RES.recs.filter(r => (!chan || r.chan === chan) && hit(r));
-    const rows = list.map((r, i) => ({cells: [i + 1, r.chan, r.code, r.name, r.bcat, r.scat, r.scat2, r.price, `${r.peerN} / ${r.peerAll}`, fmtX(r.mi), fmtP1(r.prate), r.expOp != null ? fmtM(r.expOp) : '–', r.expG != null ? fmtM(r.expG) : '–', r.same ? `${r.same}개 (자기잠식 주의)` : '–', r.peers],
-      raw: [i + 1, r.chan, r.code, r.name, r.bcat, r.scat, r.scat2, r.price, r.peerN, r.mi, r.prate ?? '', r.expOp ?? '', r.expG ?? '', r.same, r.peers]}));
-    return {heads, rows, num: [0, 9, 10, 11, 12], note: `예상 월 금액 = 대상 채널 품목당 월평균 × 지수 중앙값. 지수 = 비교 채널에서 품목 월평균 공헌이익 ÷ 그 채널 품목당 월평균 공헌이익.`};
+    // 팀 > 채널 > 대분류 > 소분류 > 세분류 > SKU코드 순으로 정렬, 「채널 내 순위」 = 예상 월 공헌이익 순
+    const heads = ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '가격구분', '채널 내 순위 (예상 공헌이익)', '입점 비교 채널 수', '지수 중앙값', '비교 채널 공헌이익률', '예상 월 공헌이익(백만)', '예상 월 총매출(백만)', '같은 소분류 이미 입점', '비교 채널별 지수'];
+    const rank = new Map(), cnt = new Map();
+    for (const r of RES.recs){ const n = (cnt.get(r.chan) || 0) + 1; cnt.set(r.chan, n); rank.set(r, n); }
+    const list = RES.recs.filter(r => (!chan || r.chan === chan) && hit(r)).sort(hierSort);
+    const rows = list.map(r => ({cells: [r.team, r.chan, r.bcat, r.scat, r.scat2, r.code, r.name, r.price, rank.get(r), `${r.peerN} / ${r.peerAll}`, fmtX(r.mi), fmtP1(r.prate), r.expOp != null ? fmtM(r.expOp) : '–', r.expG != null ? fmtM(r.expG) : '–', r.same ? `${r.same}개 (자기잠식 주의)` : '–', r.peers],
+      raw: [r.team, r.chan, r.bcat, r.scat, r.scat2, r.code, r.name, r.price, rank.get(r), r.peerN, r.mi, r.prate ?? '', r.expOp ?? '', r.expG ?? '', r.same, r.peers]}));
+    return {heads, rows, num: [8, 10, 11, 12, 13], note: `팀 > 채널 > 대분류 > 소분류 > 세분류 > SKU코드 순. 예상 월 금액 = 대상 채널 품목당 월평균 × 지수 중앙값. 지수 = 비교 채널에서 품목 월평균 공헌이익 ÷ 그 채널 품목당 월평균 공헌이익.`};
   }
-  const heads = ['채널', '제품코드', '제품명', '대분류', '소분류', '세분류', '가격구분', '제외 이유'];
-  const list = RES.exs.filter(r => (!chan || r.chan === chan) && hit(r));
-  return {heads, rows: list.map(r => ({cells: [r.chan, r.code, r.name, r.bcat, r.scat, r.scat2, r.price, r.why], raw: [r.chan, r.code, r.name, r.bcat, r.scat, r.scat2, r.price, r.why]})), num: [], note: '입점표에서 X지만 추천에서 뺀 품목이에요.'};
+  const heads = ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '가격구분', '제외 이유'];
+  const list = RES.exs.filter(r => (!chan || r.chan === chan) && hit(r)).sort(hierSort);
+  return {heads, rows: list.map(r => { const v = [r.team, r.chan, r.bcat, r.scat, r.scat2, r.code, r.name, r.price, r.why]; return {cells: v, raw: v}; }), num: [], note: '입점표에서 X지만 추천에서 뺀 품목이에요. 팀 > 채널 > 대분류 > 소분류 > 세분류 > SKU코드 순.'};
 }
 function renderTable(){
   if (!RES) return;
