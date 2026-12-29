@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>취급볼륨확대 · 입점 추천</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2433;--sub:#667085;--line:#e2e5ea;--pri:#1f5fbf;--pri-soft:#e8f0fb;--err:#b42318;--err-soft:#fdecea;--warn:#93600a;--warn-soft:#fdf3dc;--ok:#18794e;--ok-soft:#e3f5ec;--up:#b42318;--down:#1f5fbf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:0 24px;display:flex;align-items:center;height:56px;gap:16px}
+header h1{font-size:17px;margin:0}
+header a{color:var(--sub);font-size:13px;text-decoration:none;margin-left:auto}
+main{max-width:1280px;margin:0 auto;padding:20px 24px 60px}
+.notice{color:var(--sub);font-size:13px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px}
+.need{color:var(--sub);font-size:13px;margin:0 0 12px}
+.ups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.up{border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.up h3{margin:0;font-size:14px}
+.up .cols{color:var(--sub);font-size:12px;line-height:1.45}
+.zone{border:2px dashed #c3c9d3;border-radius:6px;padding:12px 8px;text-align:center;color:var(--sub);cursor:pointer;font-size:12.5px;outline:0}
+.zone:focus,.zone.over{border-color:var(--pri);background:var(--pri-soft);color:var(--pri)}
+.zone b{color:var(--ink)}
+.state{font-size:12.5px}
+.state.ok{color:var(--ok)}.state.err{color:var(--err)}.state.none{color:var(--sub)}
+button.main{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:8px 16px;font:inherit;font-weight:700;cursor:pointer}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.stat span{color:var(--sub);font-size:12px;display:block}
+.stat b{font-size:18px}
+.msg{border-radius:6px;padding:9px 12px;margin:0 0 10px;font-size:13px}
+.msg.err{background:var(--err-soft);color:var(--err)}
+.msg.warn{background:var(--warn-soft);color:var(--warn)}
+.msg.ok{background:var(--ok-soft);color:var(--ok)}
+.msg ul{margin:4px 0 0;padding-left:18px}
+.ctrl{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:12px;font-size:13px}
+.ctrl label{display:flex;gap:6px;align-items:center}
+.ctrl select,.ctrl input[type=search]{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:6px;max-height:620px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:6px 9px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+th{background:#f6f7f9;position:sticky;top:0;font-weight:700;z-index:1}
+th.grp{text-align:center;border-left:1px solid var(--line)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.bl,th.bl{border-left:1px solid var(--line)}
+tr.tot td{font-weight:700;background:#fafbfc}
+tr.missrow>td{background:#fffaf0;padding:8px 12px}
+.pos{color:var(--up)}.neg{color:var(--down)}
+.tag{display:inline-block;font-size:11px;border-radius:4px;padding:0 5px;background:var(--warn-soft);color:var(--warn);margin-left:4px}
+.actions{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.hide{display:none!important}
+.sub{color:var(--sub);font-size:13px}
+details summary{cursor:pointer;font-weight:700;font-size:13.5px;margin:6px 0}
+@media(max-width:1000px){.ups{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.ups{grid-template-columns:1fr}main{padding:16px 14px 48px}}
+</style>
+<style>
+.ups{grid-template-columns:repeat(2,minmax(0,1fr))}
+.opts{display:flex;flex-wrap:wrap;gap:16px;font-size:13px}
+.opts label{display:flex;gap:6px;align-items:center}
+.opts select,.opts input{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.opts input[type=number]{width:72px}
+td select{font:inherit;font-size:12px;padding:2px 4px;border:1px solid var(--line);border-radius:4px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.tabs button.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>취급볼륨확대 · 타채널 고이익 품목 입점 추천</h1><a href="../">← POS 대시보드</a></header>
+<main>
+  <p class="notice">올린 자료는 지금 쓰는 브라우저 안(IndexedDB)에만 저장되고 어디로도 전송되지 않아요.</p>
+
+  <div class="card">
+    <h2>1. 자료 올리기</h2>
+    <p class="need">각 칸을 클릭해 엑셀 파일을 고르거나 끌어다 놓으세요. 칸을 클릭한 뒤 <b>Ctrl+V</b>로 엑셀에서 복사한 표(제목 행 포함)를 붙여넣어도 돼요. 다시 올리면 그 칸 자료만 바뀌어요.</p>
+    <div class="ups" id="ups"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. 추천 기준</h2>
+    <p class="need">
+      채널마다 크기가 달라서 금액 대신 <b>품목 효율 지수</b>로 비교해요:
+      지수 = 그 채널에서 품목의 <b>월평균 공헌이익</b> ÷ 그 채널 <b>품목당 월평균 공헌이익</b> (1.0 = 평균 품목, 2.0 = 평균의 2배).
+      월평균은 <b>매출이 있던 달만</b>으로 나눠요. 총매출이 없는 품목 줄(조정 비용 등)은 지수 계산에서 빼요.<br>
+      A채널 추천 = 입점표에서 A가 <b>X</b>인 품목 중 → 비교 채널 여러 곳에서 지수가 높고 이익이 나는 품목.
+      <b>예상 월 공헌이익 = A채널 품목당 월평균 공헌이익 × 지수 중앙값</b> (A채널 크기에 맞춰 환산), 예상 월 총매출도 같은 방식.<br>
+      빼는 품목: A채널 최근 달에 이미 매출 있음 · <b>A채널에서 1~6월 매출이 있다가 7월부터 매출 0 (운영종료)</b> · 모든 채널에서 7월부터 매출 0.
+    </p>
+    <div class="opts">
+      <label>비교 채널 <select id="o_scope"><option value="team">같은 팀 채널끼리</option><option value="all">전체 채널</option></select></label>
+      <label>최소 입점 비교 채널 수 <input type="number" id="o_min" min="1" step="1" value="2"></label>
+      <label>지수 중앙값 기준 ≥ <input type="number" id="o_idx" min="0" step="0.1" value="1.2"></label>
+      <label>공헌이익률 조건 <select id="o_rate"><option value="avg">플러스 + A채널 평균 이상</option><option value="pos">플러스만</option><option value="none">조건 없음</option></select></label>
+      <label>운영종료 판단 <select id="o_cut"><option value="7">7월부터 매출 0</option><option value="off">안 봄</option></select></label>
+    </div>
+  </div>
+
+  <div class="card hide" id="checkCard">
+    <h2>3. 점검 · 채널 맞추기</h2>
+    <div id="checks"></div>
+  </div>
+
+  <div class="card hide" id="resCard">
+    <h2>4. 결과</h2>
+    <div class="tabs" id="tabs">
+      <button data-v="sum" class="on">채널 요약</button>
+      <button data-v="rec">채널별 추천 품목</button>
+      <button data-v="ex">추천 제외 (운영종료 등)</button>
+    </div>
+    <div class="ctrl">
+      <label id="chanWrap">대상 채널 <select id="chan"></select></label>
+      <label><input type="search" id="q" placeholder="이름 · 코드 · 분류 검색"></label>
+    </div>
+    <div class="tbl"><table id="tbl"></table></div>
+    <p class="sub" id="tblNote" style="margin:8px 0 0"></p>
+    <div class="actions">
+      <button class="main" id="saveX">엑셀로 저장 (요약 + 전체 채널 추천 + 제외 + 채널 매칭)</button>
+      <button class="sec" id="copyT">지금 표 복사</button>
+      <span class="sub" id="saveMsg"></span>
+    </div>
+  </div>
+</main>
+<script src="../xlsx.full.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const text = v => v == null ? '' : String(v).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+// 열 이름 · 채널 비교용: 글자와 숫자만 남겨요 (하이픈 · 밑줄 · 괄호 · 특수 공백 등 모양이 달라도 같게)
+const nk = v => text(v).normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+class UserError extends Error {}
+function el(tag, content, cls){ const e = document.createElement(tag); if (content != null) e.textContent = content; if (cls) e.className = cls; return e; }
+const fmtInt = n => Math.round(n).toLocaleString('ko-KR');
+const fmtM = n => (n / 1e6).toLocaleString('ko-KR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const fmtP = n => n == null || !isFinite(n) ? '–' : (n * 100).toFixed(2) + '%';
+const fmtPP = n => n == null || !isFinite(n) ? '–' : (n >= 0 ? '+' : '') + (n * 100).toFixed(2);
+function num(v){
+  if (typeof v === 'number') return v;
+  const s = text(v).replace(/[,₩\s]/g, '');
+  if (s === '' || s === '-') return 0;
+  const m = s.match(/^\((.*)\)$/);
+  const n = Number(m ? '-' + m[1] : s);
+  return isFinite(n) ? n : 0;
+}
+const codeKey = v => { let s = text(typeof v === 'number' ? String(v) : v); if (/^\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, ''); return /^0+\d/.test(s) ? s.replace(/^0+/, '') : s; };
+const chanKey = v => nk(v);
+
+// ---------- 입력 읽기 ----------
+function parseDelimited(raw, d){
+  const rows = []; let row = [], cell = '', q = false, st = false;
+  for (let i = 0; i < raw.length; i++){
+    const ch = raw[i];
+    if (q){ if (ch === '"'){ if (raw[i + 1] === '"'){ cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+    if (ch === '"' && cell === ''){ q = true; st = true; }
+    else if (ch === d){ row.push(cell); cell = ''; st = true; }
+    else if (ch === '\n' || ch === '\r'){ if (ch === '\r' && raw[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; st = false; }
+    else { cell += ch; st = true; }
+  }
+  if (st || cell){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function decodeBytes(buf){ try { return new TextDecoder('utf-8', {fatal: true}).decode(buf).replace(/^\ufeff/, ''); } catch { return new TextDecoder('euc-kr').decode(buf); } }
+const DRM_HINT = '파일을 열지 못했어요. 암호나 보안(DRM)이 걸린 파일일 수 있어요. 엑셀에서 열어 복사한 뒤 붙여넣기로 넣어 주세요.';
+async function fileSheets(file){
+  const lower = file.name.toLowerCase(), buf = await file.arrayBuffer();
+  if (/\.(csv|txt|tsv)$/.test(lower)){ const raw = decodeBytes(buf); return [{name: file.name, rows: parseDelimited(raw, raw.split('\n', 1)[0].includes('\t') ? '\t' : ',')}]; }
+  if (!/\.(xlsx|xlsm|xls|xlsb)$/.test(lower)) throw new UserError('xlsx, xls, csv 파일만 넣을 수 있어요.');
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (/\.(xlsx|xlsm)$/.test(lower) && !(head[0] === 0x50 && head[1] === 0x4b)) throw new UserError(DRM_HINT);
+  let wb; try { wb = XLSX.read(new Uint8Array(buf), {type: 'array', dense: true}); } catch { throw new UserError(DRM_HINT); }
+  return wb.SheetNames.filter(n => wb.Sheets[n] && wb.Sheets[n]['!ref']).map(n => ({name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: null, blankrows: false})}));
+}
+
+function monthOf(v){
+  if (typeof v === 'number'){ if (v >= 1 && v <= 12) return v; if (v > 30000){ const d = new Date(Math.round((v - 25569) * 864e5)); return d.getUTCMonth() + 1; } if (v >= 190001) return v % 100; }
+  const s = text(v), m = s.match(/(\d{4})[.\-\/년\s]*(\d{1,2})/) || s.match(/^(\d{1,2})\s*월?$/);
+  if (!m) return null;
+  const n = Number(m[2] || m[1]); return n >= 1 && n <= 12 ? n : null;
+}
+
+const fmtX = n => n == null || !isFinite(n) ? '–' : n.toFixed(2);
+const fmtP1 = n => n == null || !isFinite(n) ? '–' : (n * 100).toFixed(1) + '%';
+const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const YES = v => /^(o|○|◯|●|y|yes|v|1|입점)$/i.test(text(v));
+
+// ---------- 저장소 ----------
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open('expand-rec', 1); r.onupgradeneeded = () => r.result.createObjectStore('data'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function dbGet(k){ const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('data').objectStore('data').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+async function dbPut(k, v){ const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('data', 'readwrite'); t.objectStore('data').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+async function dbDel(k){ const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('data', 'readwrite'); t.objectStore('data').delete(k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+const LS = {get(k, d){ try { const v = localStorage.getItem('expand-' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v){ try { localStorage.setItem('expand-' + k, JSON.stringify(v)); } catch {} }};
+
+// ---------- 양식 ----------
+const PL_FIELDS = {chan: ['채널'], team: ['팀'], cust: ['고객3레벨 Name', '고객3레벨명'], code: ['제품번호', '제품코드'], name: ['제품번호 Name', '제품명'],
+  year: ['연', '연도'], month: ['월'], gross: ['총매출'], op: ['공헌이익'], net: ['순매출'], bcat: ['대카테고리'], scat: ['소카테고리']};
+const PL_REQ = ['chan', 'code', 'month', 'gross', 'op'];
+const LIST_META = {bcat: ['대분류'], scat: ['소분류'], scat2: ['세분류'], price: ['가격구분'], name: ['SKU', '제품명', '품목명'], code: ['SAP 코드', 'SAP코드', '제품번호', '제품코드'], cnt: ['입점 채널 수', '입점채널수']};
+const SPECS = {
+  pl: {title: '① 26년 손익 (월별)', cols: '채널 · 팀 · 고객3레벨 Name · 제품번호 · 제품번호 Name · 월 · 총매출 · 공헌이익 · 대/소카테고리 …'},
+  list: {title: '② 11월 입점표 (O / X)', cols: '대분류 · 소분류 · 세분류 · 가격구분 · SKU · SAP 코드 · 입점 채널 수 · 채널별 O/X 열들'},
+};
+const FIELD_LABEL = {chan: '채널', code: '제품번호', month: '월', gross: '총매출', op: '공헌이익'};
+function findCol(h, names){ for (const nm of names){ const j = h.indexOf(nk(nm)); if (j >= 0) return j; } return -1; }
+function extractPL(sheets){
+  let best = null;
+  for (const sh of sheets) for (let i = 0; i < Math.min(sh.rows.length, 30); i++){
+    const h = (sh.rows[i] || []).map(nk), idx = {};
+    for (const [f, names] of Object.entries(PL_FIELDS)){ const j = findCol(h, names); if (j >= 0) idx[f] = j; }
+    const miss = PL_REQ.filter(f => idx[f] == null);
+    if (!miss.length){
+      const out = [];
+      for (let r = i + 1; r < sh.rows.length; r++){
+        const row = sh.rows[r] || [], o = {};
+        for (const [f, j] of Object.entries(idx)) o[f] = row[j];
+        if (!text(o.code) && !text(o.chan)) continue;
+        out.push({chan: text(o.chan), team: text(o.team), cust: text(o.cust), code: codeKey(o.code), name: text(o.name), year: text(o.year), mo: monthOf(o.month),
+          gross: num(o.gross), op: num(o.op), net: num(o.net), bcat: text(o.bcat), scat: text(o.scat)});
+      }
+      if (!out.length) throw new UserError('제목 행 아래에 자료가 없어요.');
+      return {rows: out, fields: Object.keys(idx)};
+    }
+    if (!best || miss.length < best.length) best = miss;
+  }
+  throw new UserError('제목 행을 찾지 못했어요. 빠진 열: ' + (best ? best.map(f => FIELD_LABEL[f] || f).join(', ') : '?'));
+}
+function extractList(sheets){
+  for (const sh of sheets) for (let i = 0; i < Math.min(sh.rows.length, 30); i++){
+    const raw = (sh.rows[i] || []).map(text), h = raw.map(nk), idx = {};
+    for (const [f, names] of Object.entries(LIST_META)){ const j = findCol(h, names); if (j >= 0) idx[f] = j; }
+    if (idx.code == null) continue;
+    const metaCols = new Set(Object.values(idx)), start = Math.max(...Object.values(idx)) + 1, chans = [];
+    for (let j = start; j < raw.length; j++) if (raw[j] && !metaCols.has(j)) chans.push({j, name: raw[j]});
+    if (!chans.length) continue;
+    const rows = [];
+    for (let r = i + 1; r < sh.rows.length; r++){
+      const row = sh.rows[r] || [], code = codeKey(row[idx.code]);
+      if (!code) continue;
+      const g = f => idx[f] != null ? text(row[idx[f]]) : '';
+      rows.push({code, name: g('name'), bcat: g('bcat'), scat: g('scat'), scat2: g('scat2'), price: g('price'), yes: chans.map(c => YES(row[c.j]))});
+    }
+    if (!rows.length) throw new UserError('제목 행 아래에 자료가 없어요.');
+    return {rows, chans: chans.map(c => c.name), fields: Object.keys(idx)};
+  }
+  throw new UserError('제목 행을 찾지 못했어요. 「SAP 코드」(또는 제품번호) 열과 그 오른쪽 채널 열이 있어야 해요.');
+}
+
+// ---------- 상태 ----------
+const DATA = {pl: null, list: null};
+let RES = null, VIEW = 'sum', lastTable = null;
+
+function buildUploads(){
+  const box = $('ups');
+  for (const [key, spec] of Object.entries(SPECS)){
+    const up = el('div', null, 'up');
+    up.append(el('h3', spec.title), el('div', spec.cols, 'cols'));
+    const zone = el('div', null, 'zone'); zone.tabIndex = 0;
+    zone.innerHTML = '<b>파일 선택 · 끌어놓기</b><br>또는 클릭 후 Ctrl+V';
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,.xlsm,.xls,.xlsb,.csv,.txt,.tsv'; inp.className = 'hide';
+    const state = el('div', '', 'state none'); state.id = 'st_' + key;
+    const clr = el('button', '지우기', 'sec'); clr.onclick = async () => { DATA[key] = null; await dbDel(key); refreshState(key); compute(); };
+    zone.onclick = () => { zone.focus(); inp.click(); };
+    inp.onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(key, () => fileSheets(f), f.name); };
+    ['dragenter', 'dragover'].forEach(t => zone.addEventListener(t, e => { e.preventDefault(); zone.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(t => zone.addEventListener(t, e => { e.preventDefault(); zone.classList.remove('over'); }));
+    zone.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) load(key, () => fileSheets(f), f.name); });
+    zone.addEventListener('paste', e => { const raw = e.clipboardData.getData('text/plain'); if (!raw.trim()) return; e.preventDefault(); load(key, async () => [{name: '붙여넣기', rows: parseDelimited(raw, '\t')}], '붙여넣기'); });
+    up.append(zone, state, clr); box.append(up);
+  }
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+}
+function refreshState(key, err){
+  const s = $('st_' + key), d = DATA[key];
+  if (err){ s.className = 'state err'; s.textContent = err; return; }
+  if (!d){ s.className = 'state none'; s.textContent = '아직 없어요'; return; }
+  s.className = 'state ok'; s.textContent = `${d.source} · ${fmtInt(d.rows.length)}행` + (d.chans ? ` · 채널 열 ${d.chans.length}개` : '') + ` · ${new Date(d.at).toLocaleString('ko-KR')}`;
+}
+async function load(key, getSheets, source){
+  const s = $('st_' + key); s.className = 'state none'; s.textContent = '읽는 중...';
+  try {
+    const sheets = await getSheets(), ex = key === 'pl' ? extractPL(sheets) : extractList(sheets);
+    DATA[key] = {...ex, source, at: Date.now()};
+    await dbPut(key, DATA[key]); refreshState(key); compute();
+  } catch (e){ refreshState(key, e instanceof UserError ? e.message : '읽지 못했어요: ' + e.message); if (!(e instanceof UserError)) console.error(e); }
+}
+
+// ---------- 채널 맞추기 ----------
+// 입점표 열 이름 ↔ 손익 채널. 괄호 앞 이름을 손익 채널의 「코드.」 뒤 이름과 비교 (같으면 우선, 아니면 앞부분이 겹치는 것 중 가장 긴 것).
+// 괄호 안 이름이 있으면 (예: 「X(가)」) 그 채널을 손익 「고객3레벨 Name」이 괄호 안 이름으로 시작하는 거래처끼리 나눠요. 어느 칸에도 안 맞는 거래처는 빼요.
+const baseOf = s => text(s).replace(/\(.*?\)|（.*?）/g, '');
+const subOf = s => { const m = text(s).match(/[(（]([^)）]+)[)）]/); return m ? m[1] : ''; };
+const tailOf = c => { const m = text(c).match(/^[A-Za-z]+\d*[.\s]+(.+)$/); return m ? m[1] : text(c); };
+function autoMatch(col, plChans){
+  const b = nk(baseOf(col)); if (!b) return '';
+  const exact = plChans.filter(c => nk(tailOf(c)) === b || nk(c) === b);
+  if (exact.length === 1) return exact[0];
+  let best = '', bl = 0, tie = false;
+  for (const c of plChans){
+    const t = nk(tailOf(c)); if (!t) continue;
+    if (b.startsWith(t) || t.startsWith(b)){ const l = Math.min(t.length, b.length); if (l > bl){ best = c; bl = l; tie = false; } else if (l === bl) tie = true; }
+  }
+  return tie ? '' : best;
+}
+function channelMap(issues){
+  const pl = DATA.pl.rows, plChans = [...new Set(pl.map(r => r.chan).filter(Boolean))].sort();
+  const cols = DATA.list ? DATA.list.chans : [], ov = LS.get('chanmap', {});
+  const colTo = cols.map(c => Object.prototype.hasOwnProperty.call(ov, c) && (ov[c] === '' || plChans.includes(ov[c])) ? ov[c] : autoMatch(c, plChans));
+  // 나눌 채널: 같은 손익 채널에 괄호 이름 있는 열이 붙은 경우
+  const split = new Map();
+  cols.forEach((c, i) => { const p = colTo[i], s = subOf(c); if (p && s){ if (!split.has(p)) split.set(p, []); split.get(p).push({i, s: nk(s)}); } });
+  const custOv = LS.get('custmap', {}), custInfo = new Map();
+  const assign = r => {
+    const subs = split.get(r.chan); if (!subs) return r.chan;
+    const ck = r.chan + '\u0001' + r.cust;
+    let i;
+    if (Object.prototype.hasOwnProperty.call(custOv, ck)) i = custOv[ck] === '' ? -1 : cols.indexOf(custOv[ck]);
+    else { const c = nk(r.cust), hit = subs.filter(x => c.startsWith(x.s) || (c && x.s.startsWith(c)) || c.includes(x.s)); i = hit.length === 1 ? hit[0].i : -1; }
+    let o = custInfo.get(ck); if (!o) custInfo.set(ck, o = {chan: r.chan, cust: r.cust, to: i >= 0 ? cols[i] : '', g: 0, n: 0}); o.g += r.gross; o.n++;
+    return i >= 0 ? cols[i] : null;
+  };
+  // 유효 채널: 입점표 열과 맞춘 손익 채널(나눈 경우 입점표 열 이름), 입점표에 없는 손익 채널은 비교용으로만
+  const ech = new Map();
+  const getE = (id, plChan) => { let e = ech.get(id); if (!e) ech.set(id, e = {id, plChan, cols: [], teams: new Map(), target: false}); return e; };
+  cols.forEach((c, i) => { const p = colTo[i]; if (!p) return; const e = getE(split.has(p) ? c : p, p); e.cols.push(i); e.target = true; });
+  return {plChans, cols, colTo, split, custInfo, assign, ech, getE};
+}
+
+// ---------- 계산 ----------
+function opts(){ return {scope: $('o_scope').value, min: Math.max(1, Number($('o_min').value) || 1), idx: Number($('o_idx').value) || 0, rate: $('o_rate').value, cut: $('o_cut').value}; }
+function compute(){
+  const issues = [];
+  if (!DATA.pl){ RES = null; $('resCard').classList.add('hide'); renderChecks(null, issues); return; }
+  const O = opts(), M = channelMap(issues), pl = DATA.pl.rows;
+  const years = [...new Set(pl.map(r => r.year).filter(Boolean))];
+  if (years.length > 1) issues.push({lvl: 'warn', t: `손익 자료에 연도가 여러 개 있어요 (${years.join(', ')}). 모두 합쳐서 계산했어요.`});
+  let badMo = 0, dropped = 0, droppedG = 0;
+  const P = new Map(), maxMo = Math.max(0, ...pl.map(r => r.mo || 0));
+  const prodInfo = new Map();
+  for (const r of pl){
+    if (!r.mo){ badMo++; continue; }
+    const id = M.assign(r); if (id == null){ dropped++; droppedG += r.gross; continue; }
+    const e = M.ech.get(id) || M.getE(id, r.chan);
+    if (r.team) e.teams.set(r.team, (e.teams.get(r.team) || 0) + 1);
+    const k = id + '\u0001' + r.code; let o = P.get(k);
+    if (!o) P.set(k, o = {ech: id, code: r.code, g: new Array(13).fill(0), op: 0, gs: 0});
+    o.g[r.mo] += r.gross; o.op += r.op; o.gs += r.gross;
+    if (!prodInfo.has(r.code)) prodInfo.set(r.code, {name: r.name, bcat: r.bcat, scat: r.scat});
+  }
+  if (badMo) issues.push({lvl: 'warn', t: `월을 읽지 못한 줄 ${fmtInt(badMo)}개는 뺐어요.`});
+  if (dropped) issues.push({lvl: 'ok', t: `나눈 채널에서 입점표 칸과 맞지 않는 거래처 줄 ${fmtInt(dropped)}개 (총매출 ${fmtM(droppedG)}백만)는 뺐어요 — 아래 「거래처 나누기」 표에서 확인 · 변경할 수 있어요.`});
+  // 채널별 품목 지표
+  for (const e of M.ech.values()){ e.team = [...e.teams.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '(팀 없음)'; e.prods = new Map(); e.adj = 0; e.adjN = 0; }
+  for (const o of P.values()){
+    const e = M.ech.get(o.ech), nm = o.g.filter(v => v > 0).length;
+    if (!(o.gs > 0) || !nm){ e.adj += o.op; e.adjN++; continue; }
+    o.nm = nm; o.mop = o.op / nm; o.mg = o.gs / nm;
+    o.h1 = o.g.slice(1, 7).reduce((a, b) => a + b, 0); o.h2 = o.g.slice(7).reduce((a, b) => a + b, 0); o.last = o.g[maxMo] || 0;
+    e.prods.set(o.code, o);
+  }
+  for (const e of M.ech.values()){
+    const ps = [...e.prods.values()];
+    e.n = ps.length; e.op = ps.reduce((a, o) => a + o.op, 0); e.gs = ps.reduce((a, o) => a + o.gs, 0);
+    e.avgOp = e.n ? ps.reduce((a, o) => a + o.mop, 0) / e.n : null; e.avgG = e.n ? ps.reduce((a, o) => a + o.mg, 0) / e.n : null;
+    e.rate = e.gs ? e.op / e.gs : null;
+    for (const o of ps){ o.ix = e.avgOp > 0 ? o.mop / e.avgOp : null; o.gx = e.avgG > 0 ? o.mg / e.avgG : null; }
+  }
+  const adjN = [...M.ech.values()].reduce((a, e) => a + e.adjN, 0), adjOp = [...M.ech.values()].reduce((a, e) => a + e.adj, 0);
+  if (adjN) issues.push({lvl: 'ok', t: `총매출이 없는 품목 줄 ${fmtInt(adjN)}개 (공헌이익 ${fmtM(adjOp)}백만, 조정 비용 등)는 품목 지수 계산에서 뺐어요.`});
+  // 회사 전체 7월 이후 매출
+  const allH1 = new Map(), allH2 = new Map();
+  for (const o of P.values()){ if (!o.nm) continue; allH1.set(o.code, (allH1.get(o.code) || 0) + o.h1); allH2.set(o.code, (allH2.get(o.code) || 0) + o.h2); }
+  const cutOn = O.cut !== 'off' && maxMo >= 7;
+  if (O.cut !== 'off' && maxMo < 7) issues.push({lvl: 'warn', t: `손익 자료가 ${maxMo}월까지라 「7월부터 매출 0 (운영종료)」 판단을 못 해요.`});
+  // 추천
+  const recs = [], exs = [], L = DATA.list;
+  if (L){
+    const listMap = new Map(); for (const r of L.rows) if (!listMap.has(r.code)) listMap.set(r.code, r);
+    const notInPl = L.rows.filter(r => !prodInfo.has(r.code)).length;
+    if (notInPl) issues.push({lvl: 'ok', t: `입점표 품목 중 ${fmtInt(notInPl)}개는 26년 손익에 매출 자료가 없어서 지수를 못 내요 (추천 대상에서 빠짐).`});
+    const targets = [...M.ech.values()].filter(e => e.target);
+    for (const A of targets){
+      const peers = [...M.ech.values()].filter(e => e !== A && e.n && e.avgOp > 0 && (O.scope === 'all' || e.team === A.team));
+      A.peerN = peers.length; A.rec = 0; A.expOp = 0; A.expG = 0; A.listed = 0;
+      const scatListed = new Map();
+      for (const r of L.rows){ const on = A.cols.some(i => r.yes[i]); if (on){ A.listed++; scatListed.set(r.scat, (scatListed.get(r.scat) || 0) + 1); } }
+      for (const r of listMap.values()){
+        if (A.cols.some(i => r.yes[i])) continue;
+        const own = A.prods.get(r.code), info = prodInfo.get(r.code) || {};
+        const base = {chan: A.id, team: A.team, code: r.code, name: r.name || info.name || '', bcat: r.bcat || info.bcat || '', scat: r.scat || info.scat || '', scat2: r.scat2, price: r.price};
+        if (cutOn && own && own.h1 > 0 && own.h2 === 0){ exs.push({...base, why: `${A.id}에서 1~6월 매출 ${fmtM(own.h1)}백만 → 7월부터 0 (운영종료)`}); continue; }
+        if (cutOn && (allH1.get(r.code) || 0) > 0 && (allH2.get(r.code) || 0) === 0){ exs.push({...base, why: '모든 채널에서 7월부터 매출 0'}); continue; }
+        if (own && own.last > 0){ exs.push({...base, why: `입점표는 X인데 ${A.id} ${maxMo}월 매출 ${fmtM(own.last)}백만 있음 (이미 판매 중)`}); continue; }
+        const ps = peers.map(e => ({e, o: e.prods.get(r.code)})).filter(x => x.o && x.o.ix != null);
+        if (ps.length < O.min) continue;
+        const mi = median(ps.map(x => x.o.ix)), mgx = median(ps.map(x => x.o.gx).filter(v => v != null));
+        const pop = ps.reduce((a, x) => a + x.o.op, 0), pg = ps.reduce((a, x) => a + x.o.gs, 0), prate = pg ? pop / pg : null;
+        if (mi == null || mi < O.idx) continue;
+        if (O.rate !== 'none' && !(prate > 0)) continue;
+        if (O.rate === 'avg' && A.rate != null && prate < A.rate) continue;
+        const expOp = A.avgOp > 0 ? A.avgOp * mi : null, expG = A.avgG > 0 && mgx != null ? A.avgG * mgx : null;
+        recs.push({...base, peerN: ps.length, peerAll: peers.length, mi, prate, expOp, expG, same: scatListed.get(r.scat) || 0,
+          peers: ps.sort((a, b) => b.o.ix - a.o.ix).map(x => `${x.e.id} ${fmtX(x.o.ix)}`).join(' · ')});
+        A.rec++; A.expOp += expOp || 0; A.expG += expG || 0;
+      }
+      if (!(A.avgOp > 0)) issues.push({lvl: 'warn', t: `${A.id}: 품목당 평균 공헌이익이 0 이하라 예상 금액을 못 내요.`});
+    }
+    recs.sort((a, b) => (b.expOp ?? -Infinity) - (a.expOp ?? -Infinity));
+  }
+  RES = {M, maxMo, recs, exs, O};
+  renderChecks(M, issues); fillChan(); renderTable();
+  $('resCard').classList.remove('hide');
+}
+
+// ---------- 점검 ----------
+function miniTable(heads, rows, numCols = []){
+  const t = el('table'), th = el('thead'), tr = el('tr');
+  heads.forEach((h, i) => tr.append(el('th', h, numCols.includes(i) ? 'n' : '')));
+  th.append(tr); const tb = el('tbody');
+  rows.forEach(r => { const x = el('tr'); r.forEach((v, i) => { const td = el('td', null, numCols.includes(i) ? 'n' : ''); if (v instanceof Node) td.append(v); else td.textContent = v; x.append(td); }); tb.append(x); });
+  t.append(th, tb); const w = el('div', null, 'tbl'); w.style.maxHeight = '320px'; w.append(t); return w;
+}
+function sel(options, value, onchange){ const s = document.createElement('select'); for (const [v, l] of options){ const o = document.createElement('option'); o.value = v; o.textContent = l; s.append(o); } s.value = value; s.onchange = () => onchange(s.value); return s; }
+function renderChecks(M, issues){
+  const box = $('checks'); box.textContent = ''; $('checkCard').classList.remove('hide');
+  if (!M){ box.append(el('p', '① 26년 손익과 ② 11월 입점표를 올리면 계산해요.', 'msg warn')); return; }
+  if (!DATA.list) box.append(el('p', '② 11월 입점표를 올리면 채널별 추천을 계산해요. 지금은 채널 요약만 보여요.', 'msg warn'));
+  issues.forEach(i => box.append(el('p', i.t, 'msg ' + i.lvl)));
+  if (DATA.list){
+    const d = el('details'); d.open = true;
+    const unm = M.colTo.filter(x => !x).length;
+    d.append(el('summary', `채널 맞추기: 입점표 열 ${M.cols.length}개 → 손익 채널` + (unm ? ` (못 맞춘 열 ${unm}개)` : ' (모두 맞춤)')));
+    const ov = LS.get('chanmap', {});
+    const rows = M.cols.map((c, i) => [c, sel([['', '(추천 대상 아님)'], ...M.plChans.map(p => [p, p])], M.colTo[i], v => { const o = LS.get('chanmap', {}); o[c] = v; LS.set('chanmap', o); compute(); }),
+      Object.prototype.hasOwnProperty.call(ov, c) ? '직접 고름' : (M.colTo[i] ? '자동' : '못 맞춤'), subOf(c) && M.colTo[i] ? '고객3레벨 Name으로 나눔' : '']);
+    d.append(miniTable(['입점표 열', '손익 채널', '방식', '비고'], rows));
+    const used = new Set(M.colTo.filter(Boolean)), rest = M.plChans.filter(p => !used.has(p));
+    if (rest.length) d.append(el('p', `입점표에 없는 손익 채널 (추천 대상 아님, 비교 채널로는 씀): ${rest.join(', ')}`, 'sub'));
+    box.append(d);
+  }
+  if (M.custInfo.size){
+    const d = el('details'); d.open = true;
+    d.append(el('summary', '거래처 나누기 (고객3레벨 Name → 입점표 열)'));
+    const rows = [...M.custInfo.values()].sort((a, b) => a.chan.localeCompare(b.chan) || b.g - a.g).map(o => {
+      const opts = [['', '(뺌)'], ...M.split.get(o.chan).map(x => [M.cols[x.i], M.cols[x.i]])];
+      return [o.chan, o.cust || '(빈칸)', sel(opts, o.to, v => { const c = LS.get('custmap', {}); c[o.chan + '\u0001' + o.cust] = v; LS.set('custmap', c); compute(); }), fmtM(o.g), fmtInt(o.n)];
+    });
+    d.append(miniTable(['손익 채널', '고객3레벨 Name', '입점표 열', '총매출(백만)', '줄 수'], rows, [3, 4]));
+    box.append(d);
+  }
+  const rb = el('button', '채널 · 거래처 맞추기 자동으로 되돌리기', 'sec'); rb.onclick = () => { LS.set('chanmap', {}); LS.set('custmap', {}); compute(); };
+  box.append(rb);
+}
+
+// ---------- 결과 ----------
+function fillChan(){
+  const s = $('chan'), cur = s.value || LS.get('chan', ''); s.textContent = '';
+  const ts = [...RES.M.ech.values()].filter(e => e.target).sort((a, b) => a.id.localeCompare(b.id, 'ko', {numeric: true}));
+  for (const e of ts){ const o = document.createElement('option'); o.value = e.id; o.textContent = `${e.id} (${e.team}) · 추천 ${e.rec || 0}개`; s.append(o); }
+  if ([...s.options].some(o => o.value === cur)) s.value = cur;
+}
+function viewData(view, chan){
+  const q = nk($('q').value), M = RES.M;
+  const hit = r => !q || [r.name, r.code, r.bcat, r.scat, r.scat2].some(v => nk(v).includes(q));
+  if (view === 'sum'){
+    const heads = ['채널', '팀', '입점표 열', '손익 매출 품목 수', '입점표 O 품목 수', '총매출(백만)', '공헌이익(백만)', '공헌이익률', '품목당 월평균 공헌이익(백만)', '품목당 월평균 총매출(백만)', '비교 채널 수', '추천 품목 수', '예상 월 공헌이익 합(백만)', '예상 월 총매출 합(백만)'];
+    const es = [...M.ech.values()].sort((a, b) => a.team.localeCompare(b.team) || a.id.localeCompare(b.id, 'ko', {numeric: true}));
+    const rows = es.map(e => ({cells: [e.id, e.team, e.target ? e.cols.map(i => M.cols[i]).join(' + ') : '(입점표 없음 · 비교용)', fmtInt(e.n), e.target ? fmtInt(e.listed) : '–', fmtM(e.gs), fmtM(e.op), fmtP1(e.rate), e.avgOp != null ? fmtM(e.avgOp) : '–', e.avgG != null ? fmtM(e.avgG) : '–',
+      e.target ? fmtInt(e.peerN) : '–', e.target ? fmtInt(e.rec) : '–', e.target ? fmtM(e.expOp) : '–', e.target ? fmtM(e.expG) : '–'],
+      raw: [e.id, e.team, e.target ? e.cols.map(i => M.cols[i]).join(' + ') : '', e.n, e.target ? e.listed : '', e.gs, e.op, e.rate ?? '', e.avgOp ?? '', e.avgG ?? '', e.target ? e.peerN : '', e.target ? e.rec : '', e.target ? e.expOp : '', e.target ? e.expG : '']}));
+    return {heads, rows, num: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], note: `총매출 · 공헌이익은 총매출 있는 품목만 (${RES.maxMo}월까지). 예상 금액은 추천 품목을 모두 넣었을 때 월 기준.`};
+  }
+  if (view === 'rec'){
+    const heads = ['순위', '채널', '제품코드', '제품명', '대분류', '소분류', '세분류', '가격구분', '입점 비교 채널 수', '지수 중앙값', '비교 채널 공헌이익률', '예상 월 공헌이익(백만)', '예상 월 총매출(백만)', '같은 소분류 이미 입점', '비교 채널별 지수'];
+    const list = RES.recs.filter(r => (!chan || r.chan === chan) && hit(r));
+    const rows = list.map((r, i) => ({cells: [i + 1, r.chan, r.code, r.name, r.bcat, r.scat, r.scat2, r.price, `${r.peerN} / ${r.peerAll}`, fmtX(r.mi), fmtP1(r.prate), r.expOp != null ? fmtM(r.expOp) : '–', r.expG != null ? fmtM(r.expG) : '–', r.same ? `${r.same}개 (자기잠식 주의)` : '–', r.peers],
+      raw: [i + 1, r.chan, r.code, r.name, r.bcat, r.scat, r.scat2, r.price, r.peerN, r.mi, r.prate ?? '', r.expOp ?? '', r.expG ?? '', r.same, r.peers]}));
+    return {heads, rows, num: [0, 9, 10, 11, 12], note: `예상 월 금액 = 대상 채널 품목당 월평균 × 지수 중앙값. 지수 = 비교 채널에서 품목 월평균 공헌이익 ÷ 그 채널 품목당 월평균 공헌이익.`};
+  }
+  const heads = ['채널', '제품코드', '제품명', '대분류', '소분류', '세분류', '가격구분', '제외 이유'];
+  const list = RES.exs.filter(r => (!chan || r.chan === chan) && hit(r));
+  return {heads, rows: list.map(r => ({cells: [r.chan, r.code, r.name, r.bcat, r.scat, r.scat2, r.price, r.why], raw: [r.chan, r.code, r.name, r.bcat, r.scat, r.scat2, r.price, r.why]})), num: [], note: '입점표에서 X지만 추천에서 뺀 품목이에요.'};
+}
+function renderTable(){
+  if (!RES) return;
+  $('chanWrap').classList.toggle('hide', VIEW === 'sum');
+  const chan = $('chan').value; LS.set('chan', chan);
+  const V = viewData(VIEW, VIEW === 'sum' ? '' : chan), t = $('tbl'); t.textContent = '';
+  const th = el('thead'), tr = el('tr'); V.heads.forEach((h, i) => tr.append(el('th', h, V.num.includes(i) ? 'n' : ''))); th.append(tr);
+  const tb = el('tbody'), LIMIT = 2000;
+  if (!V.rows.length){ const x = el('tr'), td = el('td', VIEW === 'sum' ? '자료가 없어요.' : DATA.list ? '조건에 맞는 품목이 없어요. 위 추천 기준을 낮춰 보세요.' : '② 입점표를 올려 주세요.'); td.colSpan = V.heads.length; x.append(td); tb.append(x); }
+  V.rows.slice(0, LIMIT).forEach(r => { const x = el('tr'); r.cells.forEach((v, i) => x.append(el('td', v, V.num.includes(i) ? 'n' : ''))); tb.append(x); });
+  t.append(th, tb);
+  $('tblNote').textContent = V.note + (V.rows.length > LIMIT ? ` 화면에는 ${fmtInt(LIMIT)}줄까지만 보여요 (저장 · 복사에는 모두 들어가요).` : '');
+  lastTable = {heads: V.heads, rows: V.rows.map(r => r.raw)};
+}
+
+// ---------- 저장 · 복사 ----------
+function aoa(view, chan){ const V = viewData(view, chan); return [V.heads, ...V.rows.map(r => r.raw)]; }
+function mapAoa(){
+  const M = RES.M, out = [['입점표 열', '손익 채널', '나눔 여부']];
+  M.cols.forEach((c, i) => out.push([c, M.colTo[i] || '(추천 대상 아님)', subOf(c) && M.colTo[i] ? '고객3레벨 Name으로 나눔' : '']));
+  if (M.custInfo.size){ out.push([], ['손익 채널', '고객3레벨 Name', '입점표 열', '총매출']); for (const o of M.custInfo.values()) out.push([o.chan, o.cust, o.to || '(뺌)', o.g]); }
+  return out;
+}
+$('saveX').onclick = () => {
+  if (!RES) return;
+  const btn = $('saveX'); btn.disabled = true; $('saveMsg').textContent = '';
+  try {
+    const wb = XLSX.utils.book_new(), q = $('q').value; $('q').value = '';
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa('sum', '')), '채널 요약');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa('rec', '')), '추천 품목 (전체 채널)');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa('ex', '')), '추천 제외');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(mapAoa()), '채널 매칭');
+    const O = RES.O; XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['기준', '값'], ['비교 채널', O.scope === 'team' ? '같은 팀' : '전체'], ['최소 입점 비교 채널 수', O.min], ['지수 중앙값 기준', O.idx], ['공헌이익률 조건', $('o_rate').selectedOptions[0].text], ['운영종료 판단', $('o_cut').selectedOptions[0].text], ['손익 마지막 월', RES.maxMo]]), '기준');
+    $('q').value = q;
+    const blob = new Blob([XLSX.write(wb, {type: 'array', bookType: 'xlsx'})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = '입점추천_결과.xlsx'; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    $('saveMsg').textContent = '다운로드를 시작했어요.';
+  } catch (e){ $('saveMsg').textContent = '저장하지 못했어요: ' + e.message; }
+  finally { btn.disabled = false; }
+};
+$('copyT').onclick = async () => {
+  if (!lastTable) return;
+  const clean = v => v == null ? '' : String(v).replace(/[\t\r\n]+/g, ' ');
+  try { await navigator.clipboard.writeText([lastTable.heads, ...lastTable.rows].map(r => r.map(clean).join('\t')).join('\r\n')); $('saveMsg').textContent = '표를 복사했어요. 엑셀에서 Ctrl+V 하세요.'; }
+  catch (e){ $('saveMsg').textContent = '복사하지 못했어요: ' + e.message; }
+};
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; VIEW = b.dataset.v; [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b)); renderTable(); });
+$('chan').addEventListener('change', renderTable);
+let qt; $('q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(renderTable, 200); });
+
+// ---------- 시작 ----------
+buildUploads();
+const OPT_IDS = ['o_scope', 'o_min', 'o_idx', 'o_rate', 'o_cut'];
+{ const saved = LS.get('opts', {}); for (const id of OPT_IDS) if (saved[id] != null) $(id).value = saved[id]; }
+OPT_IDS.forEach(id => $(id).addEventListener('change', () => { LS.set('opts', Object.fromEntries(OPT_IDS.map(i => [i, $(i).value]))); compute(); }));
+(async () => {
+  for (const k of Object.keys(SPECS)){ try { DATA[k] = (await dbGet(k)) || null; } catch { DATA[k] = null; } refreshState(k); }
+  compute();
+})();
+</script>
+</body>
+</html>
