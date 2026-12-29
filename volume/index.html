@@ -237,7 +237,7 @@ async function fileSheets(file){
 
 // ---------- 상태 ----------
 const DATA = {pl: null, list: null};
-let MAP = {}, RES = null, TAB = 'rec', lastAoa = null;
+let MAP = {}, RES = null, TAB = 'all', lastAoa = null;
 
 function buildUploads(){
   const box = $('ups');
@@ -405,8 +405,8 @@ function fillA(){
 }
 const optNum = (id, d) => { const v = Number($(id).value); return isFinite(v) ? v : d; };
 
-function analyze(){
-  const {CH, plChans, LIST, listedBy} = RES, A = $('chA').value, CA = CH.get(A); if (!CA) return null;
+function analyze(Aarg){
+  const {CH, plChans, LIST, listedBy} = RES, A = Aarg || $('chA').value, CA = CH.get(A); if (!CA) return null;
   const peers = plChans.filter(c => c !== A && ($('peer').value === 'all' || CH.get(c).team === CA.team));
   const minRate = optNum('minRate', 50) / 100, minN = Math.max(1, optNum('minN', 2)), topN = Math.max(1, optNum('topN', 30)), cut = optNum('cutMo', 7), cmOver = $('cmOver').checked;
   const inA = listedBy.get(A) || new Set();
@@ -437,7 +437,10 @@ function analyze(){
     cands.push(o);
   }
   const byExp = (a, b) => (b.expC ?? -Infinity) - (a.expC ?? -Infinity) || b.rate - a.rate;
-  const ok = cands.filter(o => !o.why).sort(byExp), rec = ok.slice(0, topN), more = ok.slice(topN), fail = cands.filter(o => o.why).sort(byExp);
+  const ok = cands.filter(o => !o.why).sort(byExp); ok.forEach((o, i) => o.rank = i + 1);
+  for (const o of cands.concat(ended)){ o.team = CA.team; o.chan = A; o.aRate = CA.cmRate; }
+  // 나열 순서: 팀 > 채널 > 대분류 > 소분류 > 세분류 > SKU코드 > SKU명 (순위는 기대 공헌이익 기준으로 따로 표시)
+  const rec = ok.slice(0, topN).sort(byHier), more = ok.slice(topN).sort(byHier), fail = cands.filter(o => o.why).sort(byExp); fail.forEach((o, i) => o.rank = i + 1); fail.sort(byHier); ended.sort(byHier);
   // 카테고리 갭 (대분류 매출비중: A vs 비교 채널 평균)
   const catShare = c => { const mm = new Map(); for (const it of c.items.values()){ const k = (LIST.get(it.code) || {}).bcat || it.bcat || '(분류 없음)'; mm.set(k, (mm.get(k) || 0) + it.gross); } const t = c.gross; return new Map([...mm].map(([k, v]) => [k, t ? v / t : 0])); };
   const sA = catShare(CA), sP = peers.map(p => catShare(CH.get(p))), cats = new Set([...sA.keys(), ...sP.flatMap(x => [...x.keys()])]);
@@ -446,22 +449,31 @@ function analyze(){
   return {A, CA, peers, rec, more, fail, ended, gap, inA, minRate, minN, topN, cut};
 }
 
-const TABS = [['rec', '추천 품목'], ['more', '조건은 맞지만 순위 밖'], ['fail', '조건 미달'], ['ended', 'A채널 운영종료로 제외'], ['gap', '카테고리 갭']];
+const cmpK = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko', {numeric: true});
+const byHier = (a, b) => cmpK(a.team, b.team) || cmpK(a.chan, b.chan) || cmpK(a.bcat, b.bcat) || cmpK(a.scat, b.scat) || cmpK(a.seg, b.seg) || cmpK(a.code, b.code) || cmpK(a.name, b.name);
+const TABS = [['all', '전체 채널 추천'], ['rec', 'A채널 추천 품목'], ['more', '조건은 맞지만 순위 밖'], ['fail', '조건 미달'], ['ended', 'A채널 운영종료로 제외'], ['gap', '카테고리 갭']];
 function tableFor(R, tab){
   const chs = o => o.carry.join(', ');
   if (tab === 'gap') return {heads: ['대분류', 'A채널 매출비중', '비교 채널 평균 매출비중', '차이 (A − 평균, %p)', '추천 품목 수'], num: [1, 2, 3, 4],
     rows: R.gap.map(g => [g.cat, fmtP(g.a), fmtP(g.p), g.gap == null ? '–' : (g.gap >= 0 ? '+' : '') + (g.gap * 100).toFixed(1), g.rec]),
     raw: R.gap.map(g => [g.cat, g.a, g.p, g.gap, g.rec])};
-  if (tab === 'ended') return {heads: ['제품번호', '제품명', '대분류', '소분류', '제외 이유', '비교 채널 취급', '취급 채널'], num: [],
-    rows: R.ended.map(o => [o.code, o.name, o.bcat, o.scat, o.why, `${o.n} / ${o.peers}`, chs(o)]), raw: null};
-  const list = R[tab];
-  const heads = ['순위', '제품번호', '제품명', '대분류', '소분류', '세분류', '가격구분', '취급 채널 수', '취급률', '평균 매출비중', '평균 공헌이익 비중', '공헌이익률', 'A채널 평균 대비 (%p)', 'A 기대 월 총매출 (백만)', 'A 기대 월 공헌이익 (백만)', 'A 기대 연 공헌이익 (백만)', 'A채널 같은 소분류 취급 수', tab === 'fail' ? '미달 이유' : '메모', '취급 채널'];
-  const rows = list.map((o, i) => [i + 1, o.code, o.name, o.bcat, o.scat, o.seg, o.price, `${o.n} / ${o.peers}`, fmtP(o.rate, 0), fmtP(o.share, 2), fmtP(o.cmShare, 2), fmtP(o.cmRate), o.cmRate == null || R.CA.cmRate == null ? '–' : ((o.cmRate - R.CA.cmRate) * 100 >= 0 ? '+' : '') + ((o.cmRate - R.CA.cmRate) * 100).toFixed(1), fmtM(o.expG), fmtM(o.expC), fmtM(o.expC == null ? null : o.expC * 12), o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
-  const raw = list.map((o, i) => [i + 1, o.code, o.name, o.bcat, o.scat, o.seg, o.price, o.n, o.rate, o.share, o.cmShare, o.cmRate, o.cmRate == null || R.CA.cmRate == null ? null : o.cmRate - R.CA.cmRate, o.expG, o.expC, o.expC == null ? null : o.expC * 12, o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
-  return {heads, num: [0, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], rows, raw, wrap: [17, 18]};
+  if (tab === 'ended') return {heads: ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '제외 이유', '비교 채널 취급', '취급 채널'], num: [],
+    rows: R.ended.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.why, `${o.n} / ${o.peers}`, chs(o)]), raw: null};
+  const list = tab === 'all' ? allRec() : R[tab];
+  const d = o => o.cmRate == null || o.aRate == null ? null : o.cmRate - o.aRate;
+  const heads = ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '가격구분', tab === 'fail' ? '순위 (기대 공헌이익, 미달 중)' : '순위 (기대 공헌이익)', '취급 채널 수', '취급률', '평균 매출비중', '평균 공헌이익 비중', '공헌이익률', '채널 평균 대비 (%p)', '기대 월 총매출 (백만)', '기대 월 공헌이익 (백만)', '기대 연 공헌이익 (백만)', '같은 소분류 취급 수', tab === 'fail' ? '미달 이유' : '메모', '취급 채널'];
+  const rows = list.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.price, o.rank, `${o.n} / ${o.peers}`, fmtP(o.rate, 0), fmtP(o.share, 2), fmtP(o.cmShare, 2), fmtP(o.cmRate), d(o) == null ? '–' : (d(o) >= 0 ? '+' : '') + (d(o) * 100).toFixed(1), fmtM(o.expG), fmtM(o.expC), fmtM(o.expC == null ? null : o.expC * 12), o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
+  const raw = list.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.price, o.rank, o.n, o.rate, o.share, o.cmShare, o.cmRate, d(o), o.expG, o.expC, o.expC == null ? null : o.expC * 12, o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
+  return {heads, num: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], rows, raw, wrap: [19, 20]};
+}
+// 모든 채널을 A채널로 돌려서 추천 품목을 모아요 (조건은 화면 설정 그대로)
+function allRec(){
+  if (!RES.ALL) RES.ALL = RES.plChans.flatMap(c => { const r = analyze(c); return r ? r.rec : []; }).sort(byHier);
+  return RES.ALL;
 }
 function renderResult(){
   if (!RES) return;
+  RES.ALL = null;
   const R = analyze(); RES.R = R;
   $('resCard').classList.toggle('hide', !R); if (!R) return;
   try { localStorage.setItem('vol-chA', R.A); } catch {}
@@ -470,7 +482,7 @@ function renderResult(){
   stat('A채널 월평균 총매출 (백만)', fmtM(R.CA.avgG)); stat('A채널 공헌이익률', fmtP(R.CA.cmRate)); stat('A채널 취급 품목', fmtInt(R.inA.size)); stat('비교 채널', R.peers.length + '개');
   stat('추천 품목 기대 공헌이익 (연, 백만)', fmtM(R.rec.reduce((s, o) => s + (o.expC || 0), 0) * 12));
   const tabs = $('tabs'); tabs.textContent = '';
-  const cnt = {rec: R.rec.length, more: R.more.length, fail: R.fail.length, ended: R.ended.length, gap: R.gap.length};
+  const cnt = {all: allRec().length, rec: R.rec.length, more: R.more.length, fail: R.fail.length, ended: R.ended.length, gap: R.gap.length};
   for (const [k, n] of TABS){ const b = el('button', `${n} (${cnt[k]})`); if (k === TAB) b.className = 'on'; b.onclick = () => { TAB = k; renderResult(); }; tabs.append(b); }
   const T = tableFor(R, TAB), t = $('tbl'); t.textContent = '';
   const th = el('thead'), tr = el('tr'); T.heads.forEach((h, i) => tr.append(el('th', h, T.num.includes(i) ? 'n' : ''))); th.append(tr);
@@ -479,7 +491,7 @@ function renderResult(){
   if (!T.rows.length){ const x = el('tr'), d = el('td', '해당 품목이 없어요.', 'sub'); d.colSpan = T.heads.length; x.append(d); tb.append(x); }
   t.append(th, tb);
   lastAoa = [T.heads, ...T.rows];
-  $('tblNote').textContent = `비교 채널: ${R.peers.join(', ') || '없음'}` + (T.rows.length > 1000 ? ` · 화면에는 1,000줄까지만 보여요 (엑셀 저장은 전체).` : '');
+  $('tblNote').textContent = (TAB === 'all' ? '모든 채널을 하나씩 A채널로 놓고 같은 조건으로 추천한 결과예요. 비교 채널은 각 채널 기준(같은 팀 / 모든 채널)으로 잡아요.' : `비교 채널: ${R.peers.join(', ') || '없음'}`) + (T.rows.length > 1000 ? ` · 화면에는 1,000줄까지만 보여요 (엑셀 저장은 전체).` : '');
 }
 ['chA', 'peer', 'minRate', 'minN', 'cmOver', 'topN', 'cutMo'].forEach(id => $(id).addEventListener('change', renderResult));
 
