@@ -97,7 +97,7 @@ td.wrap{white-space:normal;min-width:220px;color:var(--sub)}
       · <b>매출비중</b> = 품목 월평균 총매출 ÷ 그 채널 월평균 총매출 (품목은 매출이 있던 달만 평균) &nbsp;
       · <b>공헌이익률</b> = 공헌이익 ÷ 총매출 (취급 중인 비교 채널 합계) &nbsp;
       · <b>취급률</b> = 취급 중인 비교 채널 수 ÷ 비교 채널 수<br>
-      · <b>A채널 기대 공헌이익(월)</b> = A채널 월평균 총매출 × 비교 채널 평균 매출비중 × 공헌이익률 → 이 금액으로 순위를 매겨요.<br>
+      · <b>A채널 기대 공헌이익(월)</b> = 기대 월 총매출 (A채널 월평균 총매출 × 비교 채널 평균 매출비중) × <b>A채널의 같은 소분류 공헌이익률</b> (A채널에 그 소분류 매출이 없으면 같은 대분류, 그것도 없으면 A채널 전체) → 이 금액으로 순위를 매겨요.<br>
       · A채널에서 <b>기준 달 이전에 매출이 있다가 기준 달부터 매출이 0 이하</b>인 품목은 운영종료(판매부진)로 보고 추천하지 않아요.
     </p>
     <div class="chpick">
@@ -440,6 +440,11 @@ function analyze(Aarg){
   // A채널 같은 소분류 취급 품목 수 (잠식 확인)
   const catOf = code => { const l = LIST.get(code); if (l && l.scat) return l.scat; for (const c of CH.values()){ const it = c.items.get(code); if (it && it.scat) return it.scat; } return ''; };
   const scatA = new Map(); for (const code of inA){ const s = catOf(code); if (s) scatA.set(s, (scatA.get(s) || 0) + 1); }
+  // 예상 공헌이익에 쓸 율: A채널의 같은 소분류 공헌이익률 → 없으면 같은 대분류 → 없으면 A채널 전체 (사용자 요청 2026-12-29)
+  const bcatOf = code => { const l = LIST.get(code); if (l && l.bcat) return l.bcat; for (const c of CH.values()){ const it = c.items.get(code); if (it && it.bcat) return it.bcat; } return ''; };
+  const rS = new Map(), rB = new Map(), addR = (M, k, it) => { if (!k) return; const v = M.get(k) || {g: 0, c: 0}; v.g += it.gross; v.c += it.cm; M.set(k, v); };
+  for (const it of CA.items.values()){ addR(rS, catOf(it.code), it); addR(rB, bcatOf(it.code), it); }
+  const rateOf = (M, k) => { const v = k && M.get(k); return v && v.g > 0 ? v.c / v.g : null; };
   const cands = [], ended = [];
   for (const [code, L] of LIST){
     if (inA.has(code)) continue;
@@ -451,7 +456,10 @@ function analyze(Aarg){
     const o = {code, name: L.name || (itA && itA.name) || '', bcat: L.bcat, scat: L.scat || catOf(code), seg: L.seg, price: L.price, n: carry.length, peers: peers.length, rate: peers.length ? carry.length / peers.length : 0,
       share: sh.length ? sh.reduce((a, b) => a + b, 0) / sh.length : null, cmShare: cs.length ? cs.reduce((a, b) => a + b, 0) / cs.length : null,
       cmRate: G > 0 ? C / G : null, withSales: sh.length, carry, h1, h2, aSales: itA ? itA.gross : 0, sameScat: scatA.get(L.scat || catOf(code)) || 0};
-    o.expG = o.share != null ? CA.avgG * o.share : null; o.expC = o.expG != null && o.cmRate != null ? o.expG * o.cmRate : null;
+    o.bcat = o.bcat || bcatOf(code);
+    { const a = rateOf(rS, o.scat), b = rateOf(rB, o.bcat);
+      [o.useRate, o.useBasis] = a != null ? [a, '소분류'] : b != null ? [b, '대분류'] : [CA.cmRate, '채널 평균']; }
+    o.expG = o.share != null ? CA.avgG * o.share : null; o.expC = o.expG != null && o.useRate != null ? o.expG * o.useRate : null;
     if (h1 > 0 && h2 <= 0){ o.why = `A채널 ${cut}월 이전 매출 ${fmtM(h1)}백만 → ${cut}월부터 ${fmtM(h2)}백만`; ended.push(o); continue; }
     if (!carry.length) continue;
     const why = [];
@@ -488,10 +496,10 @@ function tableFor(R, tab){
     rows: R.ended.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.why, `${o.n} / ${o.peers}`, chs(o)]), raw: null};
   const list = R[tab];
   const d = o => o.cmRate == null || o.aRate == null ? null : o.cmRate - o.aRate;
-  const heads = ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '가격구분', tab === 'fail' ? '순위 (기대 공헌이익, 미달 중)' : '순위 (기대 공헌이익)', '취급 채널 수', '취급률', '평균 매출비중', '평균 공헌이익 비중', '공헌이익률', '채널 평균 대비 (%p)', '기대 월 총매출 (백만)', '기대 월 공헌이익 (백만)', '기대 연 공헌이익 (백만)', '같은 소분류 취급 수', tab === 'fail' ? '미달 이유' : '메모', '취급 채널'];
-  const rows = list.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.price, o.rank, `${o.n} / ${o.peers}`, fmtP(o.rate, 0), fmtP(o.share, 2), fmtP(o.cmShare, 2), fmtP(o.cmRate), d(o) == null ? '–' : (d(o) >= 0 ? '+' : '') + (d(o) * 100).toFixed(1), fmtM(o.expG), fmtM(o.expC), fmtM(o.expC == null ? null : o.expC * 12), o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
-  const raw = list.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.price, o.rank, o.n, o.rate, o.share, o.cmShare, o.cmRate, d(o), o.expG, o.expC, o.expC == null ? null : o.expC * 12, o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
-  return {heads, num: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], rows, raw, wrap: [19, 20]};
+  const heads = ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '가격구분', tab === 'fail' ? '순위 (기대 공헌이익, 미달 중)' : '순위 (기대 공헌이익)', '취급 채널 수', '취급률', '평균 매출비중', '평균 공헌이익 비중', '품목 공헌이익률 (비교 채널)', '채널 평균 대비 (%p)', '적용 공헌이익률 (대상 채널)', '적용 기준', '기대 월 총매출 (백만)', '기대 월 공헌이익 (백만)', '기대 연 공헌이익 (백만)', '같은 소분류 취급 수', tab === 'fail' ? '미달 이유' : '메모', '취급 채널'];
+  const rows = list.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.price, o.rank, `${o.n} / ${o.peers}`, fmtP(o.rate, 0), fmtP(o.share, 2), fmtP(o.cmShare, 2), fmtP(o.cmRate), d(o) == null ? '–' : (d(o) >= 0 ? '+' : '') + (d(o) * 100).toFixed(1), fmtP(o.useRate), o.useBasis, fmtM(o.expG), fmtM(o.expC), fmtM(o.expC == null ? null : o.expC * 12), o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
+  const raw = list.map(o => [o.team, o.chan, o.bcat, o.scat, o.seg, o.code, o.name, o.price, o.rank, o.n, o.rate, o.share, o.cmShare, o.cmRate, d(o), o.useRate, o.useBasis, o.expG, o.expC, o.expC == null ? null : o.expC * 12, o.sameScat, tab === 'fail' ? o.why : (o.note || ''), chs(o)]);
+  return {heads, num: [8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20], rows, raw, wrap: [21, 22]};
 }
 // 고른 대상 채널마다 따로 계산해서 (비교 채널 · A채널 평균은 각 채널 기준) 한 표로 모아요
 function analyzeMany(){
