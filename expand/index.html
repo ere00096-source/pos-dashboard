@@ -95,7 +95,8 @@ td select{font:inherit;font-size:12px;padding:2px 4px;border:1px solid var(--lin
       지수 = 그 채널에서 품목의 <b>월평균 공헌이익</b> ÷ 그 채널 <b>품목당 월평균 공헌이익</b> (1.0 = 평균 품목, 2.0 = 평균의 2배).
       월평균은 <b>매출이 있던 달만</b>으로 나눠요. 총매출이 없는 품목 줄(조정 비용 등)은 지수 계산에서 빼요.<br>
       A채널 추천 = 입점표에서 A가 <b>X</b>인 품목 중 → 비교 채널 여러 곳에서 지수가 높고 이익이 나는 품목.
-      <b>예상 월 공헌이익 = A채널 품목당 월평균 공헌이익 × 지수 중앙값</b> (A채널 크기에 맞춰 환산), 예상 월 총매출도 같은 방식.<br>
+      <b>예상 월 총매출 = A채널 품목당 월평균 총매출 × 총매출 지수 중앙값</b> (A채널 크기에 맞춰 환산),
+      <b>예상 월 공헌이익 = 예상 월 총매출 × A채널의 그 소분류 공헌이익률</b> (A채널에 그 소분류가 없으면 대분류, 그것도 없으면 A채널 전체).<br>
       빼는 품목: A채널 최근 달에 이미 매출 있음 · <b>A채널에서 1~6월 매출이 있다가 7월부터 매출 0 (운영종료)</b> · 모든 채널에서 7월부터 매출 0.
     </p>
     <div class="opts">
@@ -386,8 +387,18 @@ function compute(){
   if (O.cut !== 'off' && maxMo < 7) issues.push({lvl: 'warn', t: `손익 자료가 ${maxMo}월까지라 「7월부터 매출 0 (운영종료)」 판단을 못 해요.`});
   // 추천
   const recs = [], exs = [], L = DATA.list;
+  const listMap = new Map(); if (L) for (const r of L.rows) if (!listMap.has(r.code)) listMap.set(r.code, r);
+  // 품목 분류: 입점표 대/소분류 우선, 없으면 손익 대/소카테고리
+  const catOf = code => { const l = listMap.get(code), p = prodInfo.get(code) || {}; return {b: (l && l.bcat) || p.bcat || '', s: (l && l.scat) || p.scat || ''}; };
+  // 채널별 소분류 · 대분류 공헌이익률 (공헌이익 합 ÷ 총매출 합, 매출 있는 품목만)
+  for (const e of M.ech.values()){
+    e.sR = new Map(); e.bR = new Map();
+    for (const o of e.prods.values()){ const c = catOf(o.code);
+      for (const [m, k] of [[e.sR, c.s], [e.bR, c.b]]){ if (!k) continue; const x = m.get(k) || {op: 0, gs: 0}; x.op += o.op; x.gs += o.gs; m.set(k, x); } }
+  }
+  const rateFor = (A, code) => { const c = catOf(code), s = c.s && A.sR.get(c.s), b = c.b && A.bR.get(c.b);
+    if (s && s.gs > 0) return {r: s.op / s.gs, base: '소분류'}; if (b && b.gs > 0) return {r: b.op / b.gs, base: '대분류'}; return {r: A.rate, base: '채널 전체'}; };
   if (L){
-    const listMap = new Map(); for (const r of L.rows) if (!listMap.has(r.code)) listMap.set(r.code, r);
     const notInPl = L.rows.filter(r => !prodInfo.has(r.code)).length;
     if (notInPl) issues.push({lvl: 'ok', t: `입점표 품목 중 ${fmtInt(notInPl)}개는 26년 손익에 매출 자료가 없어서 지수를 못 내요 (추천 대상에서 빠짐).`});
     const targets = [...M.ech.values()].filter(e => e.target);
@@ -410,12 +421,14 @@ function compute(){
         if (mi == null || mi < O.idx) continue;
         if (O.rate !== 'none' && !(prate > 0)) continue;
         if (O.rate === 'avg' && A.rate != null && prate < A.rate) continue;
-        const expOp = A.avgOp > 0 ? A.avgOp * mi : null, expG = A.avgG > 0 && mgx != null ? A.avgG * mgx : null;
-        recs.push({...base, peerN: ps.length, peerAll: peers.length, mi, prate, expOp, expG, same: scatListed.get(r.scat) || 0,
+        // 예상 월 총매출 = 대상 채널 품목당 월평균 총매출 × 총매출 지수 중앙값
+        // 예상 월 공헌이익 = 예상 월 총매출 × 대상 채널 그 소분류 공헌이익률 (없으면 대분류 → 채널 전체) — 사용자 요청 2026-12-29
+        const expG = A.avgG > 0 && mgx != null ? A.avgG * mgx : null, cr = rateFor(A, r.code), expOp = expG != null && cr.r != null ? expG * cr.r : null;
+        recs.push({...base, peerN: ps.length, peerAll: peers.length, mi, prate, expOp, expG, crate: cr.r, cbase: cr.base, same: scatListed.get(r.scat) || 0,
           peers: ps.sort((a, b) => b.o.ix - a.o.ix).map(x => `${x.e.id} ${fmtX(x.o.ix)}`).join(' · ')});
         A.rec++; A.expOp += expOp || 0; A.expG += expG || 0;
       }
-      if (!(A.avgOp > 0)) issues.push({lvl: 'warn', t: `${A.id}: 품목당 평균 공헌이익이 0 이하라 예상 금액을 못 내요.`});
+      if (!(A.avgG > 0)) issues.push({lvl: 'warn', t: `${A.id}: 품목당 평균 총매출이 0 이하라 예상 금액을 못 내요.`});
     }
     recs.sort((a, b) => (b.expOp ?? -Infinity) - (a.expOp ?? -Infinity));
   }
@@ -502,13 +515,13 @@ function viewData(view, chan){
   }
   if (view === 'rec'){
     // 팀 > 채널 > 대분류 > 소분류 > 세분류 > SKU코드 순으로 정렬, 「채널 내 순위」 = 예상 월 공헌이익 순
-    const heads = ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '가격구분', '채널 내 순위 (예상 공헌이익)', '입점 비교 채널 수', '지수 중앙값', '비교 채널 공헌이익률', '예상 월 공헌이익(백만)', '예상 월 총매출(백만)', '같은 소분류 이미 입점', '비교 채널별 지수'];
+    const heads = ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '가격구분', '채널 내 순위 (예상 공헌이익)', '입점 비교 채널 수', '지수 중앙값', '비교 채널 공헌이익률', '예상 월 총매출(백만)', '적용 공헌이익률 (대상 채널)', '적용 기준', '예상 월 공헌이익(백만)', '같은 소분류 이미 입점', '비교 채널별 지수'];
     const rank = new Map(), cnt = new Map();
     for (const r of RES.recs){ const n = (cnt.get(r.chan) || 0) + 1; cnt.set(r.chan, n); rank.set(r, n); }
     const list = RES.recs.filter(r => (!chan || chan.has(r.chan)) && hit(r)).sort(hierSort);
-    const rows = list.map(r => ({cells: [r.team, r.chan, r.bcat, r.scat, r.scat2, r.code, r.name, r.price, rank.get(r), `${r.peerN} / ${r.peerAll}`, fmtX(r.mi), fmtP1(r.prate), r.expOp != null ? fmtM(r.expOp) : '–', r.expG != null ? fmtM(r.expG) : '–', r.same ? `${r.same}개 (자기잠식 주의)` : '–', r.peers],
-      raw: [r.team, r.chan, r.bcat, r.scat, r.scat2, r.code, r.name, r.price, rank.get(r), r.peerN, r.mi, r.prate ?? '', r.expOp ?? '', r.expG ?? '', r.same, r.peers]}));
-    return {heads, rows, num: [8, 10, 11, 12, 13], note: `팀 > 채널 > 대분류 > 소분류 > 세분류 > SKU코드 순. 예상 월 금액 = 대상 채널 품목당 월평균 × 지수 중앙값. 지수 = 비교 채널에서 품목 월평균 공헌이익 ÷ 그 채널 품목당 월평균 공헌이익.`};
+    const rows = list.map(r => ({cells: [r.team, r.chan, r.bcat, r.scat, r.scat2, r.code, r.name, r.price, rank.get(r), `${r.peerN} / ${r.peerAll}`, fmtX(r.mi), fmtP1(r.prate), r.expG != null ? fmtM(r.expG) : '–', fmtP1(r.crate), r.cbase, r.expOp != null ? fmtM(r.expOp) : '–', r.same ? `${r.same}개 (자기잠식 주의)` : '–', r.peers],
+      raw: [r.team, r.chan, r.bcat, r.scat, r.scat2, r.code, r.name, r.price, rank.get(r), r.peerN, r.mi, r.prate ?? '', r.expG ?? '', r.crate ?? '', r.cbase, r.expOp ?? '', r.same, r.peers]}));
+    return {heads, rows, num: [8, 10, 11, 12, 13, 15], note: `팀 > 채널 > 대분류 > 소분류 > 세분류 > SKU코드 순. 예상 월 총매출 = 대상 채널 품목당 월평균 총매출 × 총매출 지수 중앙값. 예상 월 공헌이익 = 예상 월 총매출 × 대상 채널의 그 소분류 공헌이익률 (소분류 취급이 없으면 대분류, 그것도 없으면 채널 전체). 지수 = 비교 채널에서 품목 월평균 공헌이익 ÷ 그 채널 품목당 월평균 공헌이익.`};
   }
   const heads = ['팀', '채널', '대분류', '소분류', '세분류', 'SKU코드', 'SKU명', '가격구분', '제외 이유'];
   const list = RES.exs.filter(r => (!chan || chan.has(r.chan)) && hit(r)).sort(hierSort);
